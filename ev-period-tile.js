@@ -164,9 +164,9 @@
   const LEGACY = { m: 'sensor.laundry_room_washer_energy', d: 'sensor.laundry_room_dryer_energy' };
   const RATE = 'input_number.electricity_rate', EXPORT_RATE = 'input_number.electricity_export_rate';
   const SOC = 'sensor.sigen_plant_battery_state_of_charge', CAPACITY = 'sensor.sigen_plant_rated_energy_capacity';
-  const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Week'], ['7d', '7 days'], ['month', 'Month'], ['lastmonth', 'Last month'], ['year', 'Year']];
-  const VS = { today: 'same time yesterday', yesterday: 'the day before', week: 'same point last week', '7d': 'the previous 7 days',
-    month: 'same point last month', lastmonth: 'the month before', year: 'same point last year' };
+  const RANGES = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']];
+  const VS = { day: ['same time yesterday', 'the day before'], week: ['same point last week', 'the week before'],
+    month: ['same point last month', 'the month before'], year: ['same point last year', 'the year before'] };
   const SECTIONS = [
     ['Came from', [
       ['s', 'Solar', 'mdi:solar-power', '#e0a500'], ['b', 'Bought', 'mdi:transmission-tower-import', '#d05a52'],
@@ -185,27 +185,19 @@
   const TAP = { ...SRC, batt: SOC, su: SRC.s, other: SRC.h, cop: SRC.q };
   const DAY = 86400000;
 
-  const periodWindows = (key, zone) => {
-    const now = new Date(), { y, m, d } = parts(now, zone), at = (...f) => zoneDate(zone, ...f);
-    const mid = at(y, m, d);
-    switch (key) {
-      case 'today': return { live: true, cur: [mid, now], prev: [at(y, m, d - 1), new Date(now - DAY)] };
-      case 'yesterday': return { live: false, cur: [at(y, m, d - 1), mid], prev: [at(y, m, d - 2), at(y, m, d - 1)] };
-      case 'week': {
-        const wd = (new Date(Date.UTC(y, m, d)).getUTCDay() + 6) % 7, cs = at(y, m, d - wd);
-        return { live: true, cur: [cs, now], prev: [at(y, m, d - wd - 7), new Date(now - 7 * DAY)] };
-      }
-      case '7d': return { live: true, cur: [new Date(now - 7 * DAY), now], prev: [new Date(now - 14 * DAY), new Date(now - 7 * DAY)] };
-      case 'lastmonth': return { live: false, cur: [at(y, m - 1, 1), at(y, m, 1)], prev: [at(y, m - 2, 1), at(y, m - 1, 1)] };
-      case 'year': {
-        const cs = at(y, 0, 1), ps = at(y - 1, 0, 1);
-        return { live: true, cur: [cs, now], prev: [ps, new Date(ps.getTime() + (now - cs))] };
-      }
-      default: { // month
-        const cs = at(y, m, 1), ps = at(y, m - 1, 1);
-        return { live: true, cur: [cs, now], prev: [ps, new Date(Math.min(ps.getTime() + (now - cs), cs.getTime()))] };
-      }
-    }
+  // The window [start, end) of [range] stepped back [offset] (<= 0) periods, and the previous window to compare
+  // with: for the running period, the same stretch of the one before ("same time yesterday").
+  const periodWindows = (range, offset, zone) => {
+    const now = new Date(), { y, m, d } = parts(now, zone), at = (...f) => zoneDate(zone, ...f), live = offset === 0;
+    let cs, ce, ps;
+    if (range === 'day') { cs = at(y, m, d + offset); ce = at(y, m, d + offset + 1); ps = at(y, m, d + offset - 1); }
+    else if (range === 'week') {
+      const wd = (new Date(Date.UTC(y, m, d)).getUTCDay() + 6) % 7, s0 = d - wd + 7 * offset;
+      cs = at(y, m, s0); ce = at(y, m, s0 + 7); ps = at(y, m, s0 - 7);
+    } else if (range === 'month') { cs = at(y, m + offset, 1); ce = at(y, m + offset + 1, 1); ps = at(y, m + offset - 1, 1); }
+    else { cs = at(y + offset, 0, 1); ce = at(y + offset + 1, 0, 1); ps = at(y + offset - 1, 0, 1); }
+    if (!live) return { live, cur: [cs, ce], prev: [ps, cs] };
+    return { live, cur: [cs, now], prev: [ps, new Date(Math.min(ps.getTime() + (now - cs), cs.getTime()))] };
   };
 
   // Sum of each counter's change over [start, end), plus the last recorded state (to add live progress onto).
@@ -247,7 +239,8 @@
   const fmtDate = (date, zone, opts) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, ...opts }).format(date);
 
   class UsagePeriodCard extends HTMLElement {
-    setConfig(config) { this._config = config || {}; this._period = 'today'; this._data = {}; }
+    setConfig(config) { this._config = config || {}; this._range = 'day'; this._offset = 0; this._data = {}; }
+    get _key() { return `${this._range}|${this._offset}`; }
     getCardSize() { return 8; }
     getGridOptions() { return { columns: 'full' }; }
     connectedCallback() {
@@ -257,17 +250,26 @@
     set hass(hass) {
       this._hass = hass;
       if (!this.shadowRoot) this._build();
-      if (!this._data[this._period] && !this._loading) this._refresh();
+      if (!this._data[this._key] && !this._loading) this._refresh();
       if (!this._raf) this._raf = requestAnimationFrame(() => { this._raf = null; this._render(); });
     }
     _build() {
       const root = this.attachShadow({ mode: 'open' });
       root.innerHTML = `<style>
         ha-card{background:var(--card-background-color);border-radius:24px;padding:16px 16px 18px;box-shadow:none;border:none;width:100%;max-width:1150px;margin:0 auto;box-sizing:border-box}
-        .tabs{display:flex;border-bottom:1px solid var(--divider-color);margin-bottom:8px;padding:0 2px;overflow-x:auto;scrollbar-width:none}
-        .tabs button{flex:1;min-width:max-content;height:36px;padding:0 10px;background:none;border:none;border-bottom:2px solid transparent;font:500 13px var(--ha-font-family-body,inherit);color:var(--secondary-text-color);cursor:pointer;white-space:nowrap}
-        .tabs button.on{border-bottom-color:var(--primary-color);color:var(--primary-color);font-weight:700}
-        .date{text-align:center;font-size:12px;color:var(--secondary-text-color);padding:0 0 10px}
+        button{font-family:inherit;-webkit-tap-highlight-color:transparent}
+        .picker{max-width:440px;margin:0 auto 10px}
+        .seg{display:flex;background:var(--secondary-background-color);border-radius:12px;padding:3px;gap:2px}
+        .seg button{flex:1;height:32px;border:none;border-radius:9px;background:none;font-size:13px;font-weight:500;color:var(--secondary-text-color);cursor:pointer;transition:background .15s,color .15s}
+        .seg button.on{background:var(--card-background-color);color:var(--primary-text-color);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+        .step{display:flex;align-items:center;margin-top:6px}
+        .step button{flex:none;width:40px;height:40px;border:none;border-radius:50%;background:none;color:var(--primary-text-color);cursor:pointer;display:flex;align-items:center;justify-content:center}
+        .step button:hover:not(:disabled){background:var(--secondary-background-color)}
+        .step button:disabled{opacity:.25;cursor:default}
+        .step ha-icon{--mdc-icon-size:22px}
+        .date{flex:1;text-align:center;line-height:1.2}
+        .date b{display:block;font-size:16px;font-weight:600;color:var(--primary-text-color)}
+        .date span{font-size:11.5px;color:var(--secondary-text-color)}
         .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px;min-height:58px;box-sizing:border-box}
         .body,.head{transition:opacity .15s}.loading{opacity:.35}
         .head small{font-size:11.5px;color:var(--secondary-text-color)}
@@ -282,13 +284,16 @@
         .name{grid-area:name;font-size:10px;font-weight:500;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .name i{font-style:normal;font-weight:600;margin-left:4px}
         .up{color:#d05a52}.down{color:#2e9e5b}
-      </style><ha-card><div class="tabs"></div><div class="date"></div><div class="head"></div><div class="body"></div></ha-card>`;
-      const tabs = root.querySelector('.tabs');
-      tabs.innerHTML = PERIODS.map(([k, n]) => `<button data-p="${k}">${n}</button>`).join('');
-      tabs.addEventListener('click', e => {
-        const b = e.target.closest('button'); if (!b) return;
-        this._period = b.dataset.p; this._render(); this._refresh();
+      </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
+        <div class="step"><button class="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="date"><b></b><span></span></div>
+        <button class="next" aria-label="Next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div><div class="head"></div><div class="body"></div></ha-card>`;
+      const go = () => { this._render(); if (!this._data[this._key]) this._refresh(); };
+      root.querySelector('.seg').addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b || b.dataset.r === this._range) return;
+        this._range = b.dataset.r; this._offset = 0; go();
       });
+      root.querySelector('.prev').addEventListener('click', () => { this._offset--; go(); });
+      root.querySelector('.next').addEventListener('click', () => { if (this._offset < 0) { this._offset++; go(); } });
       root.querySelector('.body').addEventListener('click', e => {
         const t = e.target.closest('.tile'); if (!t) return;
         this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: TAP[t.dataset.k] } }));
@@ -296,9 +301,9 @@
     }
     async _refresh(timed) {
       const hass = this._hass; if (!hass) return;
-      const key = this._period, win = periodWindows(key, hass.config.time_zone);
+      const key = this._key, win = periodWindows(this._range, this._offset, hass.config.time_zone);
       if (timed && !win.live && this._data[key]) return;
-      const period = key === 'year' ? 'day' : 'hour';
+      const period = this._range === 'year' ? 'day' : 'hour';
       this._loading = true;
       try {
         const [cur, prev] = await Promise.all([fetchTotals(hass, ...win.cur, period), fetchTotals(hass, ...win.prev, period)]);
@@ -309,13 +314,18 @@
     }
     _render() {
       const hass = this._hass, root = this.shadowRoot; if (!hass || !root) return;
-      const key = this._period, zone = hass.config.time_zone;
-      for (const b of root.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.p === key);
-      const data = this._data[key], win = data ? data.win : periodWindows(key, zone);
-      const [s, e] = win.cur, last = win.live ? e : new Date(e - 1);
-      const sameDay = fmtDate(s, zone, { dateStyle: 'short' }) === fmtDate(last, zone, { dateStyle: 'short' });
-      root.querySelector('.date').textContent = sameDay ? fmtDate(last, zone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
-        : `${fmtDate(s, zone, { day: 'numeric', month: 'short' })} – ${fmtDate(last, zone, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+      const key = this._key, zone = hass.config.time_zone, range = this._range, off = this._offset;
+      for (const b of root.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.r === range);
+      root.querySelector('.next').disabled = off >= 0;
+      const data = this._data[key], win = data ? data.win : periodWindows(range, off, zone);
+      const s = win.cur[0], last = new Date((data && !win.live ? win.cur[1] : periodWindows(range, off, zone).cur[1]) - 1);
+      const F = opts => fmtDate(s, zone, opts), L = opts => fmtDate(last, zone, opts);
+      let title, sub;
+      if (range === 'day') { title = off === 0 ? 'Today' : off === -1 ? 'Yesterday' : F({ weekday: 'long' }); sub = F({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
+      else if (range === 'week') { title = off === 0 ? 'This week' : off === -1 ? 'Last week' : `Week of ${F({ day: 'numeric', month: 'short' })}`; sub = `${F({ day: 'numeric', month: 'short' })} – ${L({ day: 'numeric', month: 'short', year: 'numeric' })}`; }
+      else if (range === 'month') { title = off === 0 ? 'This month' : off === -1 ? 'Last month' : F({ month: 'long' }); sub = F({ month: 'long', year: 'numeric' }); }
+      else { title = off === 0 ? 'This year' : off === -1 ? 'Last year' : F({ year: 'numeric' }); sub = F({ year: 'numeric' }); }
+      root.querySelector('.date b').textContent = title; root.querySelector('.date span').textContent = sub;
       const head = root.querySelector('.head'), body = root.querySelector('.body');
       body.classList.toggle('loading', !data); head.classList.toggle('loading', !data);
       if (!data) { if (!head.innerHTML) head.textContent = 'Calculating…'; return; }
@@ -329,7 +339,7 @@
         h = `<b>${v.h.toFixed(1)} kWh</b> used · ☀ <b>${sp}%</b> solar · 🔋 <b>${bp}%</b> battery · ${gp}% grid`;
         const r = num(hass, RATE) || 0, xr = num(hass, EXPORT_RATE) || 0;
         if (r > 0) h += `<br>💶 <b>€${(v.b * r).toFixed(2)}</b> spent` + (xr > 0 ? ` · €${(v.x * xr).toFixed(2)} earned · net €${(v.b * r - v.x * xr).toFixed(2)}` : '');
-        if (pv.h >= 0.1) { const dd = Math.round((v.h - pv.h) / pv.h * 100); h += `<br><small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% vs ${VS[key]}</small>`; }
+        if (pv.h >= 0.1) { const dd = Math.round((v.h - pv.h) / pv.h * 100); h += `<br><small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% vs ${VS[range][win.live ? 0 : 1]}</small>`; }
       } else h = 'No usage recorded yet';
       if (head.innerHTML !== h) head.innerHTML = h;
       const soc = num(hass, SOC), cap = num(hass, CAPACITY);
