@@ -158,7 +158,7 @@
     p: 'sensor.ecodan_ashp_heat_pump_electricity_in', t: 'sensor.ecodan_ashp_heat_pump_heating_electricity',
     w: 'sensor.ecodan_ashp_heat_pump_hot_water_electricity', e: 'sensor.zappi_23970618_myenergi_zappi_23970618_energy_used_today',
     m: 'sensor.samsung_washer_da_wm_tp1_21_common_energy', d: 'sensor.samsung_dryer_da_wm_tp1_21_common_energy',
-    g: 'sensor.grid_to_battery_energy', q: 'sensor.ecodan_ashp_heat_pump_heat_out',
+    g: 'sensor.battery_charged_from_grid_today', q: 'sensor.ecodan_ashp_heat_pump_heat_out',
   };
   // Older counters whose history continues in the newer ones: their changes are added in.
   const LEGACY = { m: 'sensor.laundry_room_washer_energy', d: 'sensor.laundry_room_dryer_energy' };
