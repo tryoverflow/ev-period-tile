@@ -17,3 +17,9 @@ Last month, Year), a headline (kWh used, solar/battery/grid share, cost from `in
 `input_number.electricity_export_rate`, change vs the previous period) and Came from / Went to / By device tiles.
 Totals come from long-term statistics; for periods running up to now the live sensor states are added on top, so
 Today updates instantly. Source sensors are the `SRC` map in the script.
+
+## live-period-tile
+
+`type: custom:live-period-tile` — a tile showing how much a cumulative counter grew over `period`
+(`today`, `yesterday`, `week`, `month`). Replaces daily utility-meter helpers; `today` updates instantly.
+Options: `entity` (required), `period`, `name`, `icon`, `color` (HA colour name or CSS), `vertical`, `unit`, `decimals`.

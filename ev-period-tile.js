@@ -347,6 +347,92 @@
     }
   }
   if (!customElements.get('usage-period-card')) customElements.define('usage-period-card', UsagePeriodCard);
+  // ---------------------------------------------------------------------------------------------------------------
+  // live-period-tile: a tile showing how much a cumulative counter (kWh) grew over today / yesterday / this week /
+  // this month, without a utility-meter helper. Long-term statistics plus the live state, so "today" is instant.
+  //   type: custom:live-period-tile   entity: sensor.x   period: today|yesterday|week|month   name, icon, color, vertical
+  // ---------------------------------------------------------------------------------------------------------------
+  const HA_COLORS = ['primary', 'accent', 'red', 'pink', 'purple', 'deep-purple', 'indigo', 'blue', 'light-blue', 'cyan', 'teal', 'green',
+    'light-green', 'lime', 'yellow', 'amber', 'orange', 'deep-orange', 'brown', 'grey', 'blue-grey', 'black', 'white'];
+  const cssColor = c => !c ? 'var(--state-icon-color, var(--primary-color))' : HA_COLORS.includes(c) ? `var(--${c}-color)` : c;
+  class LivePeriodTile extends HTMLElement {
+    setConfig(config) {
+      if (!config.entity) throw new Error('entity is required');
+      this._config = { period: 'today', ...config };
+      this._base = null;
+    }
+    getCardSize() { return this._config.vertical ? 2 : 1; }
+    getGridOptions() { return { columns: 6, rows: this._config.vertical ? 2 : 1, min_rows: 1 }; }
+    connectedCallback() { if (!this._timer) this._timer = setInterval(() => this._fetch(), 300000); }
+    disconnectedCallback() { clearInterval(this._timer); this._timer = null; }
+    set hass(hass) {
+      this._hass = hass;
+      if (!this.shadowRoot) this._build();
+      const key = this._windowKey();
+      if (this._key !== key && !this._busy) this._fetch();
+      this._render();
+    }
+    _window() {
+      const zone = this._hass.config.time_zone, now = new Date(), { y, m, d } = parts(now, zone), at = (...f) => zoneDate(zone, ...f);
+      switch (this._config.period) {
+        case 'yesterday': return [at(y, m, d - 1), at(y, m, d), false];
+        case 'week': { const wd = (new Date(Date.UTC(y, m, d)).getUTCDay() + 6) % 7; return [at(y, m, d - wd), now, true]; }
+        case 'month': return [at(y, m, 1), now, true];
+        default: return [at(y, m, d), now, true];
+      }
+    }
+    _windowKey() { return this._hass ? this._config.period + this._window()[0].getTime() : ''; }
+    async _fetch() {
+      const hass = this._hass; if (!hass) return;
+      const [start, end, live] = this._window(), id = this._config.entity, key = this._windowKey();
+      this._busy = true;
+      try {
+        const res = await hass.callWS({ type: 'recorder/statistics_during_period', statistic_ids: [id], period: 'hour', types: ['change', 'state'],
+          start_time: start.toISOString(), end_time: end.toISOString() });
+        const rows = res[id] || [];
+        this._base = { sum: rows.reduce((a, r) => a + (typeof r.change === 'number' ? r.change : 0), 0), last: rows.length ? rows[rows.length - 1].state : null, live };
+        this._key = key;
+      } catch (e) { console.warn('live-period-tile', e); }
+      finally { this._busy = false; }
+      this._render();
+    }
+    _value() {
+      const b = this._base; if (!b) return null;
+      let v = b.sum;
+      if (b.live) {
+        const now = parseFloat(this._hass.states[this._config.entity]?.state);
+        if (Number.isFinite(now)) v += typeof b.last === 'number' ? (now >= b.last ? now - b.last : now) : 0;
+      }
+      return Math.max(v, 0);
+    }
+    _build() {
+      const c = this._config, root = this.attachShadow({ mode: 'open' }), color = cssColor(c.color);
+      root.innerHTML = `<style>
+        ha-card{height:100%;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px;overflow:hidden}
+        ha-card.vertical{flex-direction:column;justify-content:center;text-align:center;gap:6px}
+        .chip{flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative}
+        .chip::before{content:'';position:absolute;inset:0;border-radius:50%;background:${color};opacity:.2}
+        ha-icon{--mdc-icon-size:24px;color:${color}}
+        .txt{min-width:0;display:flex;flex-direction:column}
+        .name{font-size:14px;font-weight:500;line-height:20px;color:var(--primary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .state{font-size:12px;line-height:16px;color:var(--primary-text-color);opacity:.8;white-space:nowrap}
+      </style><ha-card class="${c.vertical ? 'vertical' : ''}"><div class="chip"><ha-icon></ha-icon></div><div class="txt"><span class="name"></span><span class="state">–</span></div></ha-card>`;
+      root.querySelector('ha-card').addEventListener('click', () =>
+        this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: c.entity } })));
+    }
+    _render() {
+      const root = this.shadowRoot, hass = this._hass; if (!root || !hass) return;
+      const c = this._config, st = hass.states[c.entity];
+      root.querySelector('ha-icon').icon = c.icon || st?.attributes.icon || 'mdi:flash';
+      root.querySelector('.name').textContent = c.name || st?.attributes.friendly_name || c.entity;
+      const v = this._value(), unit = c.unit ?? st?.attributes.unit_of_measurement ?? 'kWh';
+      root.querySelector('.state').textContent = v === null ? '–' : `${v.toFixed(c.decimals ?? 2)} ${unit}`;
+    }
+  }
+  if (!customElements.get('live-period-tile')) customElements.define('live-period-tile', LivePeriodTile);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: 'live-period-tile', name: 'Live period tile', description: 'Counter growth over today/yesterday/week/month, live.' });
+
   window.customCards = window.customCards || [];
   window.customCards.push({ type: 'usage-period-card', name: 'Usage period card', description: 'Energy usage by period with live Today totals.' });
 })();
