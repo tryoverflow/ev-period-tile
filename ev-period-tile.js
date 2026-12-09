@@ -414,7 +414,7 @@
         h = `<b>${v.h.toFixed(1)} kWh</b> used · ☀ <b>${sp}%</b> solar · 🔋 <b>${bp}%</b> battery · ${gp}% grid`;
         const r = num(hass, RATE) || 0, xr = num(hass, EXPORT_RATE) || 0;
         if (r > 0) h += `<span class="line">💶 <b>€${(v.b * r).toFixed(2)}</b> spent` + (xr > 0 ? ` · €${(v.x * xr).toFixed(2)} earned · net €${(v.b * r - v.x * xr).toFixed(2)}` : '') + '</span>';
-        if (pv.h >= 0.1) { const dd = Math.round((v.h - pv.h) / pv.h * 100); h += `<small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% vs ${VS[range][win.live ? 0 : 1]}</small>`; }
+        if (pv.h >= 0.1) { const dd = Math.round((v.h - pv.h) / pv.h * 100); h += `<small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% vs ${VS[range][win.live ? 0 : 1]}</small>`; } else h += '<small>&nbsp;</small>';
       } else h = 'No usage recorded yet';
       if (head.innerHTML !== h) head.innerHTML = h;
       const soc = num(hass, SOC), cap = num(hass, CAPACITY);
@@ -657,7 +657,7 @@
       if (data) {
         const v = this._vals(data.cur, data.live), pv = this._vals(data.prev, false);
         let h = `<b>${fx(v.p, 1)} kWh</b> electricity → <b>${fx(v.q, 1)} kWh</b> heat · COP <b>${fx(v.cop, 2)}</b>` + (v.cost > 0 ? `<span class="cost"><span class="sep"> · </span>💶 <b>€${v.cost.toFixed(2)}</b></span>` : '');
-        if (pv.p >= 0.1) { const dd = Math.round((v.p - pv.p) / pv.p * 100); h += `<small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% electricity vs ${VS[range][win.live ? 0 : 1]}</small>`; }
+        if (pv.p >= 0.1) { const dd = Math.round((v.p - pv.p) / pv.p * 100); h += `<small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% electricity vs ${VS[range][win.live ? 0 : 1]}</small>`; } else h += '<small>&nbsp;</small>';
         set('.head', h);
         const cmp = k => { if (!(pv[k] >= 0.1) || v[k] === null) return ''; const dd = Math.round((v[k] - pv[k]) / pv[k] * 100); return dd ? `<i class="${dd > 0 ? 'up' : 'down'}">${dd > 0 ? '▲' : '▼'}${Math.abs(dd)}%</i>` : ''; };
         const copBadge = v.cop !== null && pv.cop ? (() => { const d = v.cop - pv.cop; return Math.abs(d) >= 0.05 ? `<i class="${d > 0 ? 'down' : 'up'}">${d > 0 ? '▲' : '▼'}${Math.abs(d).toFixed(2)}</i>` : ''; })() : '';
