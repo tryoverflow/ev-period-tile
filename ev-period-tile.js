@@ -286,6 +286,13 @@
         .name{grid-area:name;font-size:10px;font-weight:500;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .name i{font-style:normal;font-weight:600;margin-left:4px}
         .up{color:#d05a52}.down{color:#2e9e5b}
+        @media (max-width:600px){
+          .tile{padding:4px 2px;column-gap:5px;grid-template-columns:22px 1fr}
+          .tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
+          .val b{font-size:16px}
+          .name{overflow:visible;white-space:normal;line-height:1.25}
+          .name i{white-space:nowrap}
+        }
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
         <div class="step"><button class="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="date"><b></b><span></span></div>
         <button class="next" aria-label="Next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div><div class="head"></div><div class="body"></div></ha-card>`;
@@ -409,6 +416,7 @@
         .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:12px 6px 2px;display:flex;align-items:center;gap:6px}
         .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 9px}
         .grid.now{grid-template-columns:repeat(5,minmax(0,1fr))}
+        @media (max-width:600px){.grid.now{grid-template-columns:repeat(3,minmax(0,1fr))}}
         .grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
         @media (max-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
         .tile{display:grid;grid-template-columns:26px 1fr;grid-template-areas:'icon value' '. name';align-items:center;column-gap:7px;padding:4px 8px;border-radius:10px;cursor:pointer;min-width:0}
@@ -420,6 +428,21 @@
         .name{grid-area:name;font-size:10px;font-weight:500;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .name i{font-style:normal;font-weight:600;margin-left:4px}
         .up{color:#d05a52}.down{color:#2e9e5b}.ok{color:#2e9e5b}.warn{color:#d05a52}
+        @media (max-width:600px){
+          .tile{padding:4px 2px;column-gap:5px;grid-template-columns:22px 1fr}
+          .tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
+          .val b{font-size:16px}
+          .name{overflow:visible;white-space:normal;line-height:1.25}
+          .name i{white-space:nowrap}
+        }
+        @media (max-width:600px){
+          .zones{gap:6px}
+          .zone{padding:8px 10px;column-gap:8px}
+          .zone ha-icon{--mdc-icon-size:22px}
+          .zone .v{font-size:19px}
+          .head .cost{display:block}
+          .status .line{margin-top:6px}
+        }
         .zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
         @media (max-width:600px){.zones{grid-template-columns:1fr}}
         .zone{background:var(--secondary-background-color);border-radius:14px;padding:10px 12px;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:10px}
@@ -566,7 +589,7 @@
       head.classList.toggle('loading', !data); period.classList.toggle('loading', !data);
       if (data) {
         const v = this._vals(data.cur, data.live), pv = this._vals(data.prev, false);
-        let h = `<b>${fx(v.p, 1)} kWh</b> electricity → <b>${fx(v.q, 1)} kWh</b> heat · COP <b>${fx(v.cop, 2)}</b>` + (v.cost > 0 ? ` · 💶 <b>€${v.cost.toFixed(2)}</b>` : '');
+        let h = `<b>${fx(v.p, 1)} kWh</b> electricity → <b>${fx(v.q, 1)} kWh</b> heat · COP <b>${fx(v.cop, 2)}</b>` + (v.cost > 0 ? `<span class="cost"> · 💶 <b>€${v.cost.toFixed(2)}</b></span>` : '');
         if (pv.p >= 0.1) { const dd = Math.round((v.p - pv.p) / pv.p * 100); h += `<br><small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% electricity vs ${VS[range][win.live ? 0 : 1]}</small>`; }
         set('.head', h);
         const cmp = k => { if (!(pv[k] >= 0.1) || v[k] === null) return ''; const dd = Math.round((v[k] - pv[k]) / pv[k] * 100); return dd ? `<i class="${dd > 0 ? 'up' : 'down'}">${dd > 0 ? '▲' : '▼'}${Math.abs(dd)}%</i>` : ''; };
