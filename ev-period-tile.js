@@ -196,8 +196,8 @@
       cs = at(y, m, s0); ce = at(y, m, s0 + 7); ps = at(y, m, s0 - 7);
     } else if (range === 'month') { cs = at(y, m + offset, 1); ce = at(y, m + offset + 1, 1); ps = at(y, m + offset - 1, 1); }
     else { cs = at(y + offset, 0, 1); ce = at(y + offset + 1, 0, 1); ps = at(y + offset - 1, 0, 1); }
-    if (!live) return { live, cur: [cs, ce], prev: [ps, cs] };
-    return { live, cur: [cs, now], prev: [ps, new Date(Math.min(ps.getTime() + (now - cs), cs.getTime()))] };
+    if (!live) return { live, cur: [cs, ce], prev: [ps, cs], end: ce };
+    return { live, end: ce, cur: [cs, now], prev: [ps, new Date(Math.min(ps.getTime() + (now - cs), cs.getTime()))] };
   };
 
   // Sum of each counter's change over [start, end), plus the last recorded state (to add live progress onto).
@@ -446,7 +446,16 @@
         .head small{font-size:11.5px;color:var(--secondary-text-color)}
         .period,.head{transition:opacity .15s}.loading{opacity:.35}
         .chart{margin:10px 4px 0}
-        .chart svg{width:100%;height:130px;display:block;overflow:visible}
+        .plot{display:flex;align-items:stretch;gap:2px;height:130px;border-bottom:1px solid var(--divider-color);padding-bottom:0}
+        .col{flex:1;min-width:0;display:flex;flex-direction:column}
+        .bars{flex:1;position:relative}
+        .bars span{position:absolute;bottom:0;border-radius:3px 3px 0 0}
+        .bars .q{left:8%;right:8%;background:#f08c00;opacity:.28}
+        .bars .p{left:30%;right:30%;background:#e0a500}
+        .col:hover .bars .q{opacity:.45}
+        .x{height:0;position:relative}
+        .x{font-size:10px;color:var(--secondary-text-color);text-align:center;white-space:nowrap;line-height:14px;height:14px;margin-bottom:-14px;transform:translateY(16px)}
+        .chart .legend{margin-top:20px}
         .legend{display:flex;justify-content:center;gap:14px;font-size:11px;color:var(--secondary-text-color);margin-top:4px}
         .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
       </style><ha-card>
@@ -591,21 +600,28 @@
       const p = data.series.p, q = data.series.q, key = this._key + '|' + p.length + '|' + p.reduce((a, r) => a + r.v, 0).toFixed(3);
       if (el.dataset.key === key) return;
       el.dataset.key = key;
-      if (!p.length) { el.innerHTML = ''; return; }
-      const qBy = new Map(q.map(r => [r.t, r.v])), W = 1000, H = 130, top = 8, bottom = 18, n = p.length;
-      const max = Math.max(0.1, ...p.map(r => Math.max(r.v, qBy.get(r.t) || 0)));
-      const bw = W / n, y = v => top + (H - top - bottom) * (1 - v / max);
-      const lab = t => range === 'day' ? fmtDate(new Date(t), zone, { hour: '2-digit', hourCycle: 'h23' }) : range === 'year' ? fmtDate(new Date(t), zone, { month: 'short' }) : fmtDate(new Date(t), zone, { day: 'numeric' });
-      const every = range === 'day' ? 3 : range === 'month' ? 5 : 1;
-      const bars = p.map((r, i) => {
-        const qv = qBy.get(r.t) || 0, x = i * bw;
-        const tip = `${lab(r.t)}${range === 'day' ? ':00' : ''} — ${r.v.toFixed(2)} kWh electricity, ${qv.toFixed(2)} kWh heat${r.v > 0.02 ? `, COP ${(qv / r.v).toFixed(1)}` : ''}`;
-        return `<g><title>${esc(tip)}</title><rect x="${(x + bw * .12).toFixed(1)}" y="${y(qv).toFixed(1)}" width="${(bw * .76).toFixed(1)}" height="${(H - bottom - y(qv)).toFixed(1)}" rx="3" fill="#f08c00" opacity=".28"/>
-          <rect x="${(x + bw * .3).toFixed(1)}" y="${y(r.v).toFixed(1)}" width="${(bw * .4).toFixed(1)}" height="${(H - bottom - y(r.v)).toFixed(1)}" rx="2" fill="#e0a500"/>
-          ${i % every === 0 ? `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="22" fill="var(--secondary-text-color)">${esc(lab(r.t))}</text>` : ''}</g>`;
+      // One slot per hour / day / month of the whole period, so a running period keeps its full width.
+      const [cs] = data.win.cur, start = cs.getTime(), end = data.win.end.getTime();
+      const slots = range === 'day' ? Math.round((end - start) / 3600000) : range === 'year' ? 12 : Math.round((end - start) / DAY);
+      const at = t => range === 'day' ? Math.floor((t - start) / 3600000) : range === 'year' ? parts(new Date(t), zone).m : Math.floor((t - start + 3600000 * 3) / DAY);
+      const P = new Array(slots).fill(null), Q = new Array(slots).fill(0), T = new Array(slots).fill(null);
+      for (const r of p) { const i = at(r.t); if (i >= 0 && i < slots) { P[i] = (P[i] || 0) + r.v; T[i] = T[i] ?? r.t; } }
+      for (const r of q) { const i = at(r.t); if (i >= 0 && i < slots) Q[i] += r.v; }
+      const max = Math.max(0.1, ...P.map((v, i) => Math.max(v || 0, Q[i])));
+      const slotTime = i => range === 'day' ? new Date(start + i * 3600000) : range === 'year' ? zoneDate(zone, parts(cs, zone).y, i, 1) : new Date(start + i * DAY + 3600000 * 3);
+      const label = i => {
+        const d = slotTime(i);
+        if (range === 'day') return i % 3 ? '' : fmtDate(d, zone, { hour: '2-digit', hourCycle: 'h23' });
+        if (range === 'week') return fmtDate(d, zone, { weekday: 'short' });
+        if (range === 'month') return (i === 0 || (i + 1) % 5 === 0) ? fmtDate(d, zone, { day: 'numeric' }) : '';
+        return fmtDate(d, zone, { month: 'narrow' });
+      };
+      const tipT = i => { const d = slotTime(i); return range === 'day' ? fmtDate(d, zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : range === 'year' ? fmtDate(d, zone, { month: 'long' }) : fmtDate(d, zone, { weekday: 'short', day: 'numeric', month: 'short' }); };
+      const cols = P.map((v, i) => {
+        const tip = v === null ? `${tipT(i)} — no data` : `${tipT(i)} — ${v.toFixed(2)} kWh electricity, ${Q[i].toFixed(2)} kWh heat${v > 0.02 ? `, COP ${(Q[i] / v).toFixed(1)}` : ''}`;
+        return `<div class="col" title="${esc(tip)}"><div class="bars"><span class="q" style="height:${(Q[i] / max * 100).toFixed(1)}%"></span><span class="p" style="height:${((v || 0) / max * 100).toFixed(1)}%"></span></div><div class="x">${esc(label(i))}</div></div>`;
       }).join('');
-      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}<line x1="0" x2="${W}" y1="${H - bottom}" y2="${H - bottom}" stroke="var(--divider-color)"/></svg>
-        <div class="legend"><span><i style="background:#e0a500"></i>Electricity</span><span><i style="background:#f08c00;opacity:.4"></i>Heat made</span><span>max ${max.toFixed(1)} kWh</span></div>`;
+      el.innerHTML = `<div class="plot">${cols}</div><div class="legend"><span><i style="background:#e0a500"></i>Electricity</span><span><i style="background:#f08c00;opacity:.4"></i>Heat made</span><span>max ${max.toFixed(1)} kWh</span></div>`;
     }
   }
   if (!customElements.get('heat-pump-card')) customElements.define('heat-pump-card', HeatPumpCard);
