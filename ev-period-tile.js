@@ -250,8 +250,8 @@
         .bars span{position:absolute}
         .bars .wide{left:8%;right:8%;bottom:0;border-radius:3px 3px 0 0;opacity:.28}
         .bars .narrow{left:30%;right:30%;bottom:0;border-radius:2px 2px 0 0}
-        .bars .seg{left:16%;right:16%}
-        .bars .seg.top{border-radius:3px 3px 0 0}
+        .bars .stk{left:16%;right:16%}
+        .bars .stk.top{border-radius:3px 3px 0 0}
         .col:hover .bars{background:var(--secondary-background-color);border-radius:4px 4px 0 0}
         .x{height:16px;line-height:16px;font-size:10px;color:var(--secondary-text-color);text-align:center;white-space:nowrap;overflow:visible}
         .legend{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--secondary-text-color);margin-top:6px}
@@ -283,7 +283,7 @@
       let bars = '';
       if (c.mode === 'stack') {
         let base = 0; const shown = c.layers.filter(l => l.v > 0);
-        shown.forEach((l, j) => { bars += `<span class="seg${j === shown.length - 1 ? ' top' : ''}" style="bottom:${pct(base)}%;height:${pct(l.v)}%;background:${l.color}"></span>`; base += l.v; });
+        shown.forEach((l, j) => { bars += `<span class="stk${j === shown.length - 1 ? ' top' : ''}" style="bottom:${pct(base)}%;height:${pct(l.v)}%;background:${l.color}"></span>`; base += l.v; });
       } else bars = `<span class="wide" style="height:${pct(c.layers[0].v)}%;background:${c.layers[0].color}"></span><span class="narrow" style="height:${pct(c.layers[1].v)}%;background:${c.layers[1].color}"></span>`;
       return `<div class="col" title="${esc(c.tip)}"><div class="bars">${bars}</div><div class="x">${esc(axis.label(i))}</div></div>`;
     }).join('');
