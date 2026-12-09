@@ -556,7 +556,7 @@
           <button class="next" aria-label="Next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div>
         <div class="head"></div>
         <div class="period"><div class="grid g3 energy"></div><div class="chart"></div></div>
-        <div class="lbl">Health</div><div class="grid health"></div>
+        ${this._config.health === false ? '' : '<div class="lbl">Health</div><div class="grid health"></div>'}
       </ha-card>`;
       const go = () => { this._render(); if (!this._data[this._key]) this._refresh(); };
       root.querySelector('.seg').addEventListener('click', e => {
@@ -670,6 +670,7 @@
         this._chart(root.querySelector('.chart'), data, range, zoneName, v);
       } else if (!head.innerHTML) head.textContent = 'Calculating…';
       // Health
+      if (!root.querySelector('.health')) return;
       const okState = (id, good) => { const x = st(id); return good.includes(x) ? 'ok' : 'warn'; };
       set('.health', [
         this._tile(HP.fault, 'Fault', 'mdi:alert-circle-outline', '#868e96', st(HP.fault) || '–', '', ''),

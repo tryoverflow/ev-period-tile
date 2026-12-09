@@ -28,4 +28,4 @@ Options: `entity` (required), `period`, `name`, `icon`, `color` (HA colour name 
 
 `type: custom:heat-pump-card` — Ecodan heat pump page in the same style: live status and Now tiles, hot water and
 zones, a Day/Week/Month/Year picker with date stepper (electricity, heating, hot water, heat made, COP, cost and an
-electricity-vs-heat bar chart; today is live), and health tiles. Entities are the `HP` map in the script.
+electricity-vs-heat bar chart; today is live), and health tiles (`health: false` hides them). Entities are the `HP` map in the script.
