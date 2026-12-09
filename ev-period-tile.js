@@ -271,7 +271,15 @@
     const tip = i => { const d = time(i); return range === 'day' ? fmtDate(d, zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : range === 'year' ? fmtDate(d, zone, { month: 'long' }) : fmtDate(d, zone, { weekday: 'short', day: 'numeric', month: 'short' }); };
     // Per-slot sums of a statistics series' change.
     const bin = rows => { const out = new Array(slots).fill(null); for (const r of rows || []) { const i = at(r.start); if (i >= 0 && i < slots && typeof r.change === 'number') out[i] = (out[i] || 0) + r.change; } return out; };
-    return { slots, label, tip, bin };
+    // Recorded statistics stop at the last full hour: the current slot gets the rest of the live total.
+    const nowSlot = win.live ? at(Date.now()) : -1;
+    const topUp = (arr, total) => {
+      if (nowSlot < 0 || nowSlot >= slots || typeof total !== 'number') return arr;
+      const rest = total - arr.reduce((a, x) => a + (x || 0), 0);
+      if (rest > 0.0005) arr[nowSlot] = (arr[nowSlot] || 0) + rest;
+      return arr;
+    };
+    return { slots, label, tip, bin, topUp };
   };
   // cols: [{ layers: [{ v, color }], mode: 'stack'|'pair', tip }]; legend: [[label, color, opacity]]
   const renderChart = (el, key, axis, cols, legend) => {
@@ -326,7 +334,9 @@
         .date span{font-size:11.5px;color:var(--secondary-text-color)}
         .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px;min-height:58px;box-sizing:border-box}
         .body,.head,.chart{transition:opacity .15s}.loading{opacity:.35}
-        .head small{font-size:11.5px;color:var(--secondary-text-color)}
+        .head small{display:block;font-size:11.5px;color:var(--secondary-text-color)}
+        .head .line{display:block}
+        @media (max-width:600px){.head .cost{display:block}.head .sep{display:none}}
         .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:10px 6px 2px}
         .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 9px}
         .tile{display:grid;grid-template-columns:26px 1fr;grid-template-areas:'icon value' '. name';align-items:center;column-gap:7px;padding:4px 8px;border-radius:10px;cursor:pointer;min-width:0}
@@ -402,8 +412,8 @@
         const gp = Math.round(gh / v.h * 100), bp = Math.round(bo / v.h * 100), sp = 100 - gp - bp;
         h = `<b>${v.h.toFixed(1)} kWh</b> used · ☀ <b>${sp}%</b> solar · 🔋 <b>${bp}%</b> battery · ${gp}% grid`;
         const r = num(hass, RATE) || 0, xr = num(hass, EXPORT_RATE) || 0;
-        if (r > 0) h += `<br>💶 <b>€${(v.b * r).toFixed(2)}</b> spent` + (xr > 0 ? ` · €${(v.x * xr).toFixed(2)} earned · net €${(v.b * r - v.x * xr).toFixed(2)}` : '');
-        if (pv.h >= 0.1) { const dd = Math.round((v.h - pv.h) / pv.h * 100); h += `<br><small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% vs ${VS[range][win.live ? 0 : 1]}</small>`; }
+        if (r > 0) h += `<span class="line">💶 <b>€${(v.b * r).toFixed(2)}</b> spent` + (xr > 0 ? ` · €${(v.x * xr).toFixed(2)} earned · net €${(v.b * r - v.x * xr).toFixed(2)}` : '') + '</span>';
+        if (pv.h >= 0.1) { const dd = Math.round((v.h - pv.h) / pv.h * 100); h += `<small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% vs ${VS[range][win.live ? 0 : 1]}</small>`; }
       } else h = 'No usage recorded yet';
       if (head.innerHTML !== h) head.innerHTML = h;
       const soc = num(hass, SOC), cap = num(hass, CAPACITY);
@@ -420,7 +430,7 @@
       if (body.innerHTML !== html) body.innerHTML = html;
       // Chart: the house's use per slot, split by where it came from (as in the headline).
       const ax = slotAxis(range, zone, win), B = k => ax.bin(data.series[SRC[k]]);
-      const [hS, bS, gS, oS] = ['h', 'b', 'g', 'o'].map(B);
+      const [hS, bS, gS, oS] = ['h', 'b', 'g', 'o'].map(k => ax.topUp(B(k), v[k]));
       const cols = hS.map((h, i) => {
         if (h === null) return { mode: 'stack', layers: [], tip: `${ax.tip(i)} — no data` };
         const gh = Math.min(Math.max((bS[i] || 0) - (gS[i] || 0), 0), h), bo = Math.min(oS[i] || 0, h - gh), so = Math.max(h - gh - bo, 0);
@@ -531,7 +541,9 @@
         .date b{display:block;font-size:16px;font-weight:600;color:var(--primary-text-color)}
         .date span{font-size:11.5px;color:var(--secondary-text-color)}
         .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px;min-height:40px}
-        .head small{font-size:11.5px;color:var(--secondary-text-color)}
+        .head small{display:block;font-size:11.5px;color:var(--secondary-text-color)}
+        .head .line{display:block}
+        @media (max-width:600px){.head .cost{display:block}.head .sep{display:none}}
         .period,.head{transition:opacity .15s}.loading{opacity:.35}
         ${CHART_CSS}
       </style><ha-card>
@@ -642,8 +654,8 @@
       head.classList.toggle('loading', !data); period.classList.toggle('loading', !data);
       if (data) {
         const v = this._vals(data.cur, data.live), pv = this._vals(data.prev, false);
-        let h = `<b>${fx(v.p, 1)} kWh</b> electricity → <b>${fx(v.q, 1)} kWh</b> heat · COP <b>${fx(v.cop, 2)}</b>` + (v.cost > 0 ? `<span class="cost"> · 💶 <b>€${v.cost.toFixed(2)}</b></span>` : '');
-        if (pv.p >= 0.1) { const dd = Math.round((v.p - pv.p) / pv.p * 100); h += `<br><small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% electricity vs ${VS[range][win.live ? 0 : 1]}</small>`; }
+        let h = `<b>${fx(v.p, 1)} kWh</b> electricity → <b>${fx(v.q, 1)} kWh</b> heat · COP <b>${fx(v.cop, 2)}</b>` + (v.cost > 0 ? `<span class="cost"><span class="sep"> · </span>💶 <b>€${v.cost.toFixed(2)}</b></span>` : '');
+        if (pv.p >= 0.1) { const dd = Math.round((v.p - pv.p) / pv.p * 100); h += `<small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% electricity vs ${VS[range][win.live ? 0 : 1]}</small>`; }
         set('.head', h);
         const cmp = k => { if (!(pv[k] >= 0.1) || v[k] === null) return ''; const dd = Math.round((v[k] - pv[k]) / pv[k] * 100); return dd ? `<i class="${dd > 0 ? 'up' : 'down'}">${dd > 0 ? '▲' : '▼'}${Math.abs(dd)}%</i>` : ''; };
         const copBadge = v.cop !== null && pv.cop ? (() => { const d = v.cop - pv.cop; return Math.abs(d) >= 0.05 ? `<i class="${d > 0 ? 'down' : 'up'}">${d > 0 ? '▲' : '▼'}${Math.abs(d).toFixed(2)}</i>` : ''; })() : '';
@@ -655,7 +667,7 @@
           this._tile(HP_SRC.q, 'COP', 'mdi:gauge', '#12b886', fx(v.cop, 2), '', copBadge),
           this._tile(RATE, 'Cost', 'mdi:cash', '#2e9e5b', v.cost > 0 ? `€${v.cost.toFixed(2)}` : '–', '', cmp('cost')),
         ].join(''));
-        this._chart(root.querySelector('.chart'), data, range, zoneName);
+        this._chart(root.querySelector('.chart'), data, range, zoneName, v);
       } else if (!head.innerHTML) head.textContent = 'Calculating…';
       // Health
       const okState = (id, good) => { const x = st(id); return good.includes(x) ? 'ok' : 'warn'; };
@@ -669,8 +681,8 @@
         this._tile(HP.bridge, 'Bridge', 'mdi:wifi', okState(HP.bridge, ['online']) === 'ok' ? '#2e9e5b' : '#d05a52', st(HP.bridge) || '–', ''),
       ].join(''));
     }
-    _chart(el, data, range, zone) {
-      const ax = slotAxis(range, zone, data.win), P = ax.bin(data.series.p), Q = ax.bin(data.series.q);
+    _chart(el, data, range, zone, v) {
+      const ax = slotAxis(range, zone, data.win), P = ax.topUp(ax.bin(data.series.p), v.p), Q = ax.topUp(ax.bin(data.series.q), v.q);
       const cols = P.map((v, i) => {
         if (v === null) return { mode: 'stack', layers: [], tip: `${ax.tip(i)} — no data` };
         const q = Q[i] || 0, air = Math.max(q - v, 0);
