@@ -408,6 +408,7 @@
         .status small{font-size:11.5px;color:var(--secondary-text-color)}
         .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:12px 6px 2px;display:flex;align-items:center;gap:6px}
         .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 9px}
+        .grid.now{grid-template-columns:repeat(5,minmax(0,1fr))}
         .grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
         @media (max-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
         .tile{display:grid;grid-template-columns:26px 1fr;grid-template-areas:'icon value' '. name';align-items:center;column-gap:7px;padding:4px 8px;border-radius:10px;cursor:pointer;min-width:0}
@@ -527,14 +528,11 @@
       const running = !['Off', 'Idle', 'unknown', 'unavailable', '–'].includes(mode);
       const pin = n(HP.pin), pout = n(HP.pout), cop = n(HP.cop);
       set('.status', `<span class="chip" data-e="${HP.mode}"><ha-icon icon="${modeIcon}" style="color:${running ? '#E8590C' : 'var(--secondary-text-color)'}"></ha-icon>${esc(mode)}</span>
-        <div class="line"><b>${fx(pin, 2)} kW</b> in → <b>${fx(pout, 2)} kW</b> heat · COP <b>${running && cop ? fx(cop, 1) : '–'}</b><br><small>Outside ${fx(n(HP.out), 0)}°C · flow ${fx(n(HP.flow))}° / return ${fx(n(HP.ret))}°</small></div>`);
+        <div class="line"><b>${fx(pin, 2)} kW</b> in → <b>${fx(pout, 2)} kW</b> heat · COP <b>${running && cop ? fx(cop, 1) : '–'}</b><br><small>Outside ${fx(n(HP.out), 0)}°C</small></div>`);
       set('.now', [
         this._tile(HP.pin, 'Power in', 'mdi:flash', '#e0a500', fx(pin, 2), 'kW'),
         this._tile(HP.pout, 'Heat out', 'mdi:fire', '#E8590C', fx(pout, 2), 'kW'),
         this._tile(HP.cop, 'COP now', 'mdi:gauge', '#12b886', running && cop ? fx(cop, 2) : '–', ''),
-        this._tile(HP.comp, 'Compressor', 'mdi:sine-wave', '#868e96', fx(n(HP.comp), 0), 'Hz'),
-        this._tile(HP.flow, 'Flow', 'mdi:thermometer-chevron-up', '#fa5252', fx(n(HP.flow)), '°C'),
-        this._tile(HP.ret, 'Return', 'mdi:thermometer-chevron-down', '#4dabf7', fx(n(HP.ret)), '°C'),
         this._tile(HP.dt, 'ΔT flow–return', 'mdi:delta', '#8a73cf', fx(n(HP.dt)), '°C'),
         this._tile(HP.out, 'Outside', 'mdi:thermometer', '#38b0a2', fx(n(HP.out), 0), '°C'),
       ].join(''));
