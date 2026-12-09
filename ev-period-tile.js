@@ -250,7 +250,7 @@
         .bars span{position:absolute}
         .bars .wide{left:8%;right:8%;bottom:0;border-radius:3px 3px 0 0;opacity:.28}
         .bars .narrow{left:30%;right:30%;bottom:0;border-radius:2px 2px 0 0}
-        .bars .stk{left:16%;right:16%}
+        .bars .stk{left:50%;width:min(70%,18px);transform:translateX(-50%)}
         .bars .stk.top{border-radius:3px 3px 0 0}
         .col:hover .bars{background:var(--secondary-background-color);border-radius:4px 4px 0 0}
         .x{height:16px;line-height:16px;font-size:10px;color:var(--secondary-text-color);text-align:center;white-space:nowrap;overflow:visible}
