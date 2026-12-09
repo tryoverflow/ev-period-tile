@@ -238,6 +238,58 @@
 
   const fmtDate = (date, zone, opts) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, ...opts }).format(date);
 
+  // Shared bar chart: one slot per hour (Day), day (Week, Month) or month (Year) of the whole period, so a running
+  // period keeps its full width. [layers] per slot are drawn as stacked ('stack') or overlaid wide/narrow ('pair') bars.
+  const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const BUCKET = { day: 'hour', week: 'day', month: 'day', year: 'month' };
+  const CHART_CSS = `
+        .chart{margin:12px 4px 0}
+        .plot{display:flex;gap:2px;height:150px}
+        .col{flex:1;min-width:0;display:flex;flex-direction:column}
+        .bars{flex:1;position:relative;border-bottom:1px solid var(--divider-color)}
+        .bars span{position:absolute}
+        .bars .wide{left:8%;right:8%;bottom:0;border-radius:3px 3px 0 0;opacity:.28}
+        .bars .narrow{left:30%;right:30%;bottom:0;border-radius:2px 2px 0 0}
+        .bars .seg{left:16%;right:16%}
+        .bars .seg.top{border-radius:3px 3px 0 0}
+        .col:hover .bars{background:var(--secondary-background-color);border-radius:4px 4px 0 0}
+        .x{height:16px;line-height:16px;font-size:10px;color:var(--secondary-text-color);text-align:center;white-space:nowrap;overflow:visible}
+        .legend{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--secondary-text-color);margin-top:6px}
+        .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}`;
+  const slotAxis = (range, zone, win) => {
+    const cs = win.cur[0], start = cs.getTime(), end = win.end.getTime();
+    const slots = range === 'day' ? Math.round((end - start) / 3600000) : range === 'year' ? 12 : Math.round((end - start) / DAY);
+    const at = t => range === 'day' ? Math.floor((t - start) / 3600000) : range === 'year' ? parts(new Date(t), zone).m : Math.floor((t - start + 3600000 * 3) / DAY);
+    const time = i => range === 'day' ? new Date(start + i * 3600000) : range === 'year' ? zoneDate(zone, parts(cs, zone).y, i, 1) : new Date(start + i * DAY + 3600000 * 3);
+    const label = i => {
+      const d = time(i);
+      if (range === 'day') return i % 3 ? '' : fmtDate(d, zone, { hour: '2-digit', hourCycle: 'h23' });
+      if (range === 'week') return fmtDate(d, zone, { weekday: 'short' });
+      if (range === 'month') return (i === 0 || (i + 1) % 5 === 0) ? fmtDate(d, zone, { day: 'numeric' }) : '';
+      return fmtDate(d, zone, { month: 'narrow' });
+    };
+    const tip = i => { const d = time(i); return range === 'day' ? fmtDate(d, zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : range === 'year' ? fmtDate(d, zone, { month: 'long' }) : fmtDate(d, zone, { weekday: 'short', day: 'numeric', month: 'short' }); };
+    // Per-slot sums of a statistics series' change.
+    const bin = rows => { const out = new Array(slots).fill(null); for (const r of rows || []) { const i = at(r.start); if (i >= 0 && i < slots && typeof r.change === 'number') out[i] = (out[i] || 0) + r.change; } return out; };
+    return { slots, label, tip, bin };
+  };
+  // cols: [{ layers: [{ v, color }], mode: 'stack'|'pair', tip }]; legend: [[label, color, opacity]]
+  const renderChart = (el, key, axis, cols, legend) => {
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    const max = Math.max(0.1, ...cols.map(c => c.mode === 'stack' ? c.layers.reduce((a, l) => a + (l.v || 0), 0) : Math.max(...c.layers.map(l => l.v || 0))));
+    const pct = v => ((v || 0) / max * 100).toFixed(2);
+    const html = cols.map((c, i) => {
+      let bars = '';
+      if (c.mode === 'stack') {
+        let base = 0; const shown = c.layers.filter(l => l.v > 0);
+        shown.forEach((l, j) => { bars += `<span class="seg${j === shown.length - 1 ? ' top' : ''}" style="bottom:${pct(base)}%;height:${pct(l.v)}%;background:${l.color}"></span>`; base += l.v; });
+      } else bars = `<span class="wide" style="height:${pct(c.layers[0].v)}%;background:${c.layers[0].color}"></span><span class="narrow" style="height:${pct(c.layers[1].v)}%;background:${c.layers[1].color}"></span>`;
+      return `<div class="col" title="${esc(c.tip)}"><div class="bars">${bars}</div><div class="x">${esc(axis.label(i))}</div></div>`;
+    }).join('');
+    el.innerHTML = `<div class="plot">${html}</div><div class="legend">${legend.map(([n, c, o]) => `<span><i style="background:${c}${o ? `;opacity:${o}` : ''}"></i>${esc(n)}</span>`).join('')}<span>max ${max.toFixed(1)} kWh</span></div>`;
+  };
+
   class UsagePeriodCard extends HTMLElement {
     setConfig(config) { this._config = config || {}; this._range = 'day'; this._offset = 0; this._data = {}; }
     get _key() { return `${this._range}|${this._offset}`; }
@@ -273,7 +325,7 @@
         .date b{display:block;font-size:16px;font-weight:600;color:var(--primary-text-color)}
         .date span{font-size:11.5px;color:var(--secondary-text-color)}
         .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px;min-height:58px;box-sizing:border-box}
-        .body,.head{transition:opacity .15s}.loading{opacity:.35}
+        .body,.head,.chart{transition:opacity .15s}.loading{opacity:.35}
         .head small{font-size:11.5px;color:var(--secondary-text-color)}
         .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:10px 6px 2px}
         .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 9px}
@@ -285,7 +337,7 @@
         .val small{font-size:11px;color:var(--secondary-text-color);margin-left:3px}
         .name{grid-area:name;font-size:10px;font-weight:500;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .name i{font-style:normal;font-weight:600;margin-left:4px}
-        .up{color:#d05a52}.down{color:#2e9e5b}
+        .up{color:#d05a52}.down{color:#2e9e5b}${CHART_CSS}
         @media (max-width:600px){
           .tile{padding:4px 2px;column-gap:5px;grid-template-columns:22px 1fr}
           .tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
@@ -295,7 +347,7 @@
         }
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
         <div class="step"><button class="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="date"><b></b><span></span></div>
-        <button class="next" aria-label="Next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div><div class="head"></div><div class="body"></div></ha-card>`;
+        <button class="next" aria-label="Next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div><div class="head"></div><div class="body"></div><div class="chart"></div></ha-card>`;
       const go = () => { this._render(); if (!this._data[this._key]) this._refresh(); };
       root.querySelector('.seg').addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b || b.dataset.r === this._range) return;
@@ -315,8 +367,11 @@
       const period = this._range === 'year' ? 'day' : 'hour';
       this._loading = true;
       try {
-        const [cur, prev] = await Promise.all([fetchTotals(hass, ...win.cur, period), fetchTotals(hass, ...win.prev, period)]);
-        this._data[key] = { cur, prev, live: win.live, win };
+        const ids = ['s', 'x', 'b', 'o', 'h', 'g'].map(k => SRC[k]);
+        const [cur, prev, series] = await Promise.all([fetchTotals(hass, ...win.cur, period), fetchTotals(hass, ...win.prev, period),
+          hass.callWS({ type: 'recorder/statistics_during_period', statistic_ids: ids, period: BUCKET[this._range], types: ['change'],
+            start_time: win.cur[0].toISOString(), end_time: win.cur[1].toISOString() })]);
+        this._data[key] = { cur, prev, live: win.live, win, series };
       } catch (e) { console.warn('usage-period-card', e); }
       finally { this._loading = false; }
       this._render();
@@ -336,7 +391,7 @@
       else { title = off === 0 ? 'This year' : off === -1 ? 'Last year' : F({ year: 'numeric' }); sub = F({ year: 'numeric' }); }
       root.querySelector('.date b').textContent = title; root.querySelector('.date span').textContent = sub;
       const head = root.querySelector('.head'), body = root.querySelector('.body');
-      body.classList.toggle('loading', !data); head.classList.toggle('loading', !data);
+      body.classList.toggle('loading', !data); head.classList.toggle('loading', !data); root.querySelector('.chart').classList.toggle('loading', !data);
       if (!data) { if (!head.innerHTML) head.textContent = 'Calculating…'; return; }
       const v = metrics(hass, data.cur, data.live), pv = metrics(hass, data.prev, false);
       const f2 = x => x === null || x === undefined ? '–' : x.toFixed(2);
@@ -363,6 +418,16 @@
         return `<div class="tile" data-k="${k}"><ha-icon icon="${icon}" style="color:${color}"></ha-icon><div class="val"><b>${val}</b>${unit ? `<small>${unit}</small>` : ''}</div><div class="name">${name}${badge}</div></div>`;
       }).join('')}</div>`).join('');
       if (body.innerHTML !== html) body.innerHTML = html;
+      // Chart: the house's use per slot, split by where it came from (as in the headline).
+      const ax = slotAxis(range, zone, win), B = k => ax.bin(data.series[SRC[k]]);
+      const [hS, bS, gS, oS] = ['h', 'b', 'g', 'o'].map(B);
+      const cols = hS.map((h, i) => {
+        if (h === null) return { mode: 'stack', layers: [], tip: `${ax.tip(i)} — no data` };
+        const gh = Math.min(Math.max((bS[i] || 0) - (gS[i] || 0), 0), h), bo = Math.min(oS[i] || 0, h - gh), so = Math.max(h - gh - bo, 0);
+        return { mode: 'stack', layers: [{ v: so, color: '#e0a500' }, { v: bo, color: '#38b0a2' }, { v: gh, color: '#d05a52' }],
+          tip: `${ax.tip(i)} — ${h.toFixed(2)} kWh used: ${so.toFixed(2)} solar, ${bo.toFixed(2)} battery, ${gh.toFixed(2)} grid` };
+      });
+      renderChart(root.querySelector('.chart'), `${key}|${hS.reduce((a, v) => a + (v || 0), 0).toFixed(3)}`, ax, cols, [['Solar', '#e0a500'], ['Battery', '#38b0a2'], ['Grid', '#d05a52']]);
     }
   }
   if (!customElements.get('usage-period-card')) customElements.define('usage-period-card', UsagePeriodCard);
@@ -387,7 +452,6 @@
   };
   const HP_SRC = { p: SRC.p, t: SRC.t, w: SRC.w, q: SRC.q };
   const HP_BUCKET = { day: 'hour', week: 'day', month: 'day', year: 'month' };
-  const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   class HeatPumpCard extends HTMLElement {
     setConfig(config) { this._config = config || {}; this._range = 'day'; this._offset = 0; this._data = {}; }
@@ -415,7 +479,7 @@
         .status small{font-size:11.5px;color:var(--secondary-text-color)}
         .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:12px 6px 2px;display:flex;align-items:center;gap:6px}
         .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 9px}
-        .grid.now{grid-template-columns:repeat(5,minmax(0,1fr))}
+        .grid.now{grid-template-columns:repeat(6,minmax(0,1fr))}
         @media (max-width:600px){.grid.now{grid-template-columns:repeat(3,minmax(0,1fr))}}
         .grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
         @media (max-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -440,7 +504,6 @@
           .zone{padding:8px 10px;column-gap:8px}
           .zone ha-icon{--mdc-icon-size:22px}
           .zone .v{font-size:19px}
-          .head .cost{display:block}
           .status .line{margin-top:6px}
         }
         .zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -469,18 +532,7 @@
         .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px;min-height:40px}
         .head small{font-size:11.5px;color:var(--secondary-text-color)}
         .period,.head{transition:opacity .15s}.loading{opacity:.35}
-        .chart{margin:10px 4px 0}
-        .plot{display:flex;gap:2px;height:150px}
-        .col{flex:1;min-width:0;display:flex;flex-direction:column}
-        .bars{flex:1;position:relative;border-bottom:1px solid var(--divider-color)}
-        .bars span{position:absolute;bottom:0;border-radius:3px 3px 0 0}
-        .bars .q{left:8%;right:8%;background:#f08c00;opacity:.28}
-        .bars .p{left:30%;right:30%;background:#e0a500}
-        .col:hover .bars .q{opacity:.45}
-        .x{height:16px;line-height:16px;font-size:10px;color:var(--secondary-text-color);text-align:center;white-space:nowrap;overflow:visible}
-        .chart .legend{margin-top:6px}
-        .legend{display:flex;justify-content:center;gap:14px;font-size:11px;color:var(--secondary-text-color);margin-top:4px}
-        .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+        ${CHART_CSS}
       </style><ha-card>
         <div class="status"></div>
         <div class="lbl">Now</div><div class="grid now"></div>
@@ -519,8 +571,7 @@
         }));
         const bucket = HP_BUCKET[range], tot = range === 'year' ? 'day' : 'hour';
         const [cur, prev, series] = await Promise.all([call(...win.cur, tot), call(...win.prev, tot), call(win.cur[0], win.live ? win.cur[1] : win.cur[1], bucket)]);
-        const rows = id => (series[id] || []).map(r => ({ t: r.start, v: typeof r.change === 'number' ? r.change : 0 }));
-        this._data[key] = { cur: totals(cur), prev: totals(prev), live: win.live, win, series: { p: rows(HP_SRC.p), q: rows(HP_SRC.q) } };
+        this._data[key] = { cur: totals(cur), prev: totals(prev), live: win.live, win, series: { p: series[HP_SRC.p], q: series[HP_SRC.q] } };
       } catch (e) { console.warn('heat-pump-card', e); }
       finally { this._loading = false; }
       this._render();
@@ -556,7 +607,8 @@
         this._tile(HP.pin, 'Power in', 'mdi:flash', '#e0a500', fx(pin, 2), 'kW'),
         this._tile(HP.pout, 'Heat out', 'mdi:fire', '#E8590C', fx(pout, 2), 'kW'),
         this._tile(HP.cop, 'COP now', 'mdi:gauge', '#12b886', running && cop ? fx(cop, 2) : '–', ''),
-        this._tile(HP.dt, 'ΔT flow–return', 'mdi:delta', '#8a73cf', fx(n(HP.dt)), '°C'),
+        this._tile(HP.flow, 'Flow', 'mdi:thermometer-chevron-up', '#fa5252', fx(n(HP.flow)), '°C'),
+        this._tile(HP.ret, 'Return', 'mdi:thermometer-chevron-down', '#4dabf7', fx(n(HP.ret)), '°C'),
         this._tile(HP.out, 'Outside', 'mdi:thermometer', '#38b0a2', fx(n(HP.out), 0), '°C'),
       ].join(''));
       // Hot water and zones
@@ -617,31 +669,10 @@
       ].join(''));
     }
     _chart(el, data, range, zone) {
-      const p = data.series.p, q = data.series.q, key = this._key + '|' + p.length + '|' + p.reduce((a, r) => a + r.v, 0).toFixed(3);
-      if (el.dataset.key === key) return;
-      el.dataset.key = key;
-      // One slot per hour / day / month of the whole period, so a running period keeps its full width.
-      const [cs] = data.win.cur, start = cs.getTime(), end = data.win.end.getTime();
-      const slots = range === 'day' ? Math.round((end - start) / 3600000) : range === 'year' ? 12 : Math.round((end - start) / DAY);
-      const at = t => range === 'day' ? Math.floor((t - start) / 3600000) : range === 'year' ? parts(new Date(t), zone).m : Math.floor((t - start + 3600000 * 3) / DAY);
-      const P = new Array(slots).fill(null), Q = new Array(slots).fill(0), T = new Array(slots).fill(null);
-      for (const r of p) { const i = at(r.t); if (i >= 0 && i < slots) { P[i] = (P[i] || 0) + r.v; T[i] = T[i] ?? r.t; } }
-      for (const r of q) { const i = at(r.t); if (i >= 0 && i < slots) Q[i] += r.v; }
-      const max = Math.max(0.1, ...P.map((v, i) => Math.max(v || 0, Q[i])));
-      const slotTime = i => range === 'day' ? new Date(start + i * 3600000) : range === 'year' ? zoneDate(zone, parts(cs, zone).y, i, 1) : new Date(start + i * DAY + 3600000 * 3);
-      const label = i => {
-        const d = slotTime(i);
-        if (range === 'day') return i % 3 ? '' : fmtDate(d, zone, { hour: '2-digit', hourCycle: 'h23' });
-        if (range === 'week') return fmtDate(d, zone, { weekday: 'short' });
-        if (range === 'month') return (i === 0 || (i + 1) % 5 === 0) ? fmtDate(d, zone, { day: 'numeric' }) : '';
-        return fmtDate(d, zone, { month: 'narrow' });
-      };
-      const tipT = i => { const d = slotTime(i); return range === 'day' ? fmtDate(d, zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : range === 'year' ? fmtDate(d, zone, { month: 'long' }) : fmtDate(d, zone, { weekday: 'short', day: 'numeric', month: 'short' }); };
-      const cols = P.map((v, i) => {
-        const tip = v === null ? `${tipT(i)} — no data` : `${tipT(i)} — ${v.toFixed(2)} kWh electricity, ${Q[i].toFixed(2)} kWh heat${v > 0.02 ? `, COP ${(Q[i] / v).toFixed(1)}` : ''}`;
-        return `<div class="col" title="${esc(tip)}"><div class="bars"><span class="q" style="height:${(Q[i] / max * 100).toFixed(1)}%"></span><span class="p" style="height:${((v || 0) / max * 100).toFixed(1)}%"></span></div><div class="x">${esc(label(i))}</div></div>`;
-      }).join('');
-      el.innerHTML = `<div class="plot">${cols}</div><div class="legend"><span><i style="background:#e0a500"></i>Electricity</span><span><i style="background:#f08c00;opacity:.4"></i>Heat made</span><span>max ${max.toFixed(1)} kWh</span></div>`;
+      const ax = slotAxis(range, zone, data.win), P = ax.bin(data.series.p), Q = ax.bin(data.series.q);
+      const cols = P.map((v, i) => ({ mode: 'pair', layers: [{ v: Q[i], color: '#f08c00' }, { v, color: '#e0a500' }],
+        tip: v === null ? `${ax.tip(i)} — no data` : `${ax.tip(i)} — ${v.toFixed(2)} kWh electricity, ${(Q[i] || 0).toFixed(2)} kWh heat${v > 0.02 ? `, COP ${((Q[i] || 0) / v).toFixed(1)}` : ''}` }));
+      renderChart(el, `${this._key}|${P.reduce((a, v) => a + (v || 0), 0).toFixed(3)}`, ax, cols, [['Electricity', '#e0a500'], ['Heat made', '#f08c00', .4]]);
     }
   }
   if (!customElements.get('heat-pump-card')) customElements.define('heat-pump-card', HeatPumpCard);
