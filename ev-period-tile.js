@@ -446,16 +446,15 @@
         .head small{font-size:11.5px;color:var(--secondary-text-color)}
         .period,.head{transition:opacity .15s}.loading{opacity:.35}
         .chart{margin:10px 4px 0}
-        .plot{display:flex;align-items:stretch;gap:2px;height:130px;border-bottom:1px solid var(--divider-color);padding-bottom:0}
+        .plot{display:flex;gap:2px;height:150px}
         .col{flex:1;min-width:0;display:flex;flex-direction:column}
-        .bars{flex:1;position:relative}
+        .bars{flex:1;position:relative;border-bottom:1px solid var(--divider-color)}
         .bars span{position:absolute;bottom:0;border-radius:3px 3px 0 0}
         .bars .q{left:8%;right:8%;background:#f08c00;opacity:.28}
         .bars .p{left:30%;right:30%;background:#e0a500}
         .col:hover .bars .q{opacity:.45}
-        .x{height:0;position:relative}
-        .x{font-size:10px;color:var(--secondary-text-color);text-align:center;white-space:nowrap;line-height:14px;height:14px;margin-bottom:-14px;transform:translateY(16px)}
-        .chart .legend{margin-top:20px}
+        .x{height:16px;line-height:16px;font-size:10px;color:var(--secondary-text-color);text-align:center;white-space:nowrap;overflow:visible}
+        .chart .legend{margin-top:6px}
         .legend{display:flex;justify-content:center;gap:14px;font-size:11px;color:var(--secondary-text-color);margin-top:4px}
         .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
       </style><ha-card>
