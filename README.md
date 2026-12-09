@@ -23,3 +23,9 @@ Today updates instantly. Source sensors are the `SRC` map in the script.
 `type: custom:live-period-tile` — a tile showing how much a cumulative counter grew over `period`
 (`today`, `yesterday`, `week`, `month`). Replaces daily utility-meter helpers; `today` updates instantly.
 Options: `entity` (required), `period`, `name`, `icon`, `color` (HA colour name or CSS), `vertical`, `unit`, `decimals`.
+
+## heat-pump-card
+
+`type: custom:heat-pump-card` — Ecodan heat pump page in the same style: live status and Now tiles, hot water and
+zones, a Day/Week/Month/Year picker with date stepper (electricity, heating, hot water, heat made, COP, cost and an
+electricity-vs-heat bar chart; today is live), and health tiles. Entities are the `HP` map in the script.

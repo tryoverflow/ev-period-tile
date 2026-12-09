@@ -360,6 +360,259 @@
   }
   if (!customElements.get('usage-period-card')) customElements.define('usage-period-card', UsagePeriodCard);
   // ---------------------------------------------------------------------------------------------------------------
+  // heat-pump-card: the Heat pump tab in the Usage card's style. Live status and "Now" tiles, hot water and zones,
+  // a Day/Week/Month/Year picker with a date stepper (headline, energy tiles and an electricity-vs-heat bar chart;
+  // the running period adds live sensor states, so today is instant), and health tiles.
+  // ---------------------------------------------------------------------------------------------------------------
+  const HP = {
+    mode: 'sensor.ecodan_ashp_system_operation_mode', pin: 'sensor.heat_pump_corrected_input_power',
+    pout: 'sensor.ecodan_ashp_computed_heat_output_power', cop: 'sensor.heat_pump_cop_now',
+    comp: 'sensor.ecodan_ashp_compressor_frequency', flow: 'sensor.ecodan_ashp_heater_flow_temperature',
+    ret: 'sensor.ecodan_ashp_heater_return_temperature', dt: 'sensor.ecodan_ashp_flow_return_deltat',
+    out: 'sensor.ecodan_ashp_outside_temperature', dhw: 'climate.unnamed_device', z1: 'climate.unnamed_device_2',
+    z2: 'climate.unnamed_device_3', dhwRun: 'sensor.ecodan_ashp_dhw_running', heatRun: 'sensor.ecodan_ashp_heating_running',
+    z1Flow: 'sensor.ecodan_ashp_zone_1_flow_setpoint', z2Flow: 'sensor.ecodan_ashp_zone_2_flow_setpoint',
+    z1Call: 'sensor.ecodan_ashp_zone_1_ext_thermostat_demand', z2Call: 'sensor.ecodan_ashp_zone_2_ext_thermostat_demand',
+    dhwPin: 'sensor.heat_pump_corrected_dhw_input_power', phase: 'sensor.ecodan_ashp_dhw_heating_phase',
+    fault: 'sensor.ecodan_ashp_fault_code', error: 'sensor.ecodan_ashp_error_code', booster: 'sensor.ecodan_ashp_booster_heater_1',
+    immersion: 'sensor.ecodan_ashp_immersion_heater', defrost: 'sensor.ecodan_ashp_defrost', hours: 'sensor.ecodan_ashp_run_hours',
+    bridge: 'sensor.ecodan_ashp_bridge_status',
+  };
+  const HP_SRC = { p: SRC.p, t: SRC.t, w: SRC.w, q: SRC.q };
+  const HP_BUCKET = { day: 'hour', week: 'day', month: 'day', year: 'month' };
+  const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  class HeatPumpCard extends HTMLElement {
+    setConfig(config) { this._config = config || {}; this._range = 'day'; this._offset = 0; this._data = {}; }
+    getCardSize() { return 12; }
+    get _key() { return `${this._range}|${this._offset}`; }
+    connectedCallback() { if (!this._timer) this._timer = setInterval(() => this._refresh(true), 300000); }
+    disconnectedCallback() { clearInterval(this._timer); this._timer = null; }
+    set hass(hass) {
+      this._hass = hass;
+      if (!this.shadowRoot) this._build();
+      if (!this._data[this._key] && !this._loading) this._refresh();
+      if (!this._raf) this._raf = requestAnimationFrame(() => { this._raf = null; this._render(); });
+    }
+    _build() {
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = `<style>
+        :host{display:block;padding:16px;box-sizing:border-box}
+        ha-card{background:var(--card-background-color);border-radius:24px;padding:16px 16px 18px;box-shadow:0 1px 3px rgba(0,0,0,.06);border:none;width:100%;max-width:1150px;margin:0 auto;box-sizing:border-box}
+        @media (max-width:600px){:host{padding:8px}ha-card{border-radius:20px;padding:12px 10px 14px}}
+        button{font-family:inherit;-webkit-tap-highlight-color:transparent}
+        .status{text-align:center;padding:2px 6px 6px}
+        .status .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:600;background:var(--secondary-background-color);color:var(--primary-text-color)}
+        .status .chip ha-icon{--mdc-icon-size:18px}
+        .status .line{font-size:13px;color:var(--primary-text-color);margin-top:8px;line-height:1.5}
+        .status small{font-size:11.5px;color:var(--secondary-text-color)}
+        .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:12px 6px 2px;display:flex;align-items:center;gap:6px}
+        .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 9px}
+        .grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+        @media (max-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+        .tile{display:grid;grid-template-columns:26px 1fr;grid-template-areas:'icon value' '. name';align-items:center;column-gap:7px;padding:4px 8px;border-radius:10px;cursor:pointer;min-width:0}
+        .tile:hover{background:var(--secondary-background-color)}
+        .tile ha-icon{grid-area:icon;--mdc-icon-size:21px;width:26px;height:26px;display:flex;align-items:center;justify-content:center}
+        .val{grid-area:value;display:flex;align-items:baseline;min-width:0}
+        .val b{font-size:17px;font-weight:700;color:var(--primary-text-color);line-height:1;white-space:nowrap}
+        .val small{font-size:11px;color:var(--secondary-text-color);margin-left:3px;white-space:nowrap}
+        .name{grid-area:name;font-size:10px;font-weight:500;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .name i{font-style:normal;font-weight:600;margin-left:4px}
+        .up{color:#d05a52}.down{color:#2e9e5b}.ok{color:#2e9e5b}.warn{color:#d05a52}
+        .zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+        @media (max-width:600px){.zones{grid-template-columns:1fr}}
+        .zone{background:var(--secondary-background-color);border-radius:14px;padding:10px 12px;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:10px}
+        .zone ha-icon{--mdc-icon-size:26px}
+        .zone .t{font-size:12px;font-weight:600;color:var(--secondary-text-color)}
+        .zone .v{font-size:22px;font-weight:700;color:var(--primary-text-color);line-height:1.1}
+        .zone .v small{font-size:12px;font-weight:500;color:var(--secondary-text-color);margin-left:4px}
+        .zone .s{font-size:11px;color:var(--secondary-text-color);margin-top:2px}
+        .zone .badge{font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--card-background-color);color:var(--secondary-text-color);white-space:nowrap}
+        .zone .badge.on{background:#f08c0022;color:#c25e00}
+        .sep{height:1px;background:var(--divider-color);margin:16px 0 12px}
+        .picker{max-width:440px;margin:0 auto 6px}
+        .seg{display:flex;background:var(--secondary-background-color);border-radius:12px;padding:3px;gap:2px}
+        .seg button{flex:1;height:32px;border:none;border-radius:9px;background:none;font-size:13px;font-weight:500;color:var(--secondary-text-color);cursor:pointer;transition:background .15s,color .15s}
+        .seg button.on{background:var(--card-background-color);color:var(--primary-text-color);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+        .step{display:flex;align-items:center;margin-top:6px}
+        .step button{flex:none;width:40px;height:40px;border:none;border-radius:50%;background:none;color:var(--primary-text-color);cursor:pointer;display:flex;align-items:center;justify-content:center}
+        .step button:hover:not(:disabled){background:var(--secondary-background-color)}
+        .step button:disabled{opacity:.25;cursor:default}
+        .step ha-icon{--mdc-icon-size:22px}
+        .date{flex:1;text-align:center;line-height:1.2}
+        .date b{display:block;font-size:16px;font-weight:600;color:var(--primary-text-color)}
+        .date span{font-size:11.5px;color:var(--secondary-text-color)}
+        .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px;min-height:40px}
+        .head small{font-size:11.5px;color:var(--secondary-text-color)}
+        .period,.head{transition:opacity .15s}.loading{opacity:.35}
+        .chart{margin:10px 4px 0}
+        .chart svg{width:100%;height:130px;display:block;overflow:visible}
+        .legend{display:flex;justify-content:center;gap:14px;font-size:11px;color:var(--secondary-text-color);margin-top:4px}
+        .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+      </style><ha-card>
+        <div class="status"></div>
+        <div class="lbl">Now</div><div class="grid now"></div>
+        <div class="lbl">Hot water &amp; zones</div><div class="zones"></div>
+        <div class="sep"></div>
+        <div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
+          <div class="step"><button class="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="date"><b></b><span></span></div>
+          <button class="next" aria-label="Next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div>
+        <div class="head"></div>
+        <div class="period"><div class="grid g3 energy"></div><div class="chart"></div></div>
+        <div class="lbl">Health</div><div class="grid health"></div>
+      </ha-card>`;
+      const go = () => { this._render(); if (!this._data[this._key]) this._refresh(); };
+      root.querySelector('.seg').addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b || b.dataset.r === this._range) return;
+        this._range = b.dataset.r; this._offset = 0; go();
+      });
+      root.querySelector('.prev').addEventListener('click', () => { this._offset--; go(); });
+      root.querySelector('.next').addEventListener('click', () => { if (this._offset < 0) { this._offset++; go(); } });
+      root.querySelector('ha-card').addEventListener('click', e => {
+        const t = e.target.closest('[data-e]'); if (!t) return;
+        this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: t.dataset.e } }));
+      });
+    }
+    async _refresh(timed) {
+      const hass = this._hass; if (!hass) return;
+      const key = this._key, range = this._range, win = periodWindows(range, this._offset, hass.config.time_zone);
+      if (timed && !win.live && this._data[key]) return;
+      this._loading = true;
+      try {
+        const ids = Object.values(HP_SRC), call = (s, e, period) => hass.callWS({ type: 'recorder/statistics_during_period', statistic_ids: ids, period,
+          types: ['change', 'state'], start_time: s.toISOString(), end_time: e.toISOString() });
+        const totals = res => Object.fromEntries(Object.entries(HP_SRC).map(([k, id]) => {
+          const rows = res[id] || [];
+          return [k, { sum: rows.reduce((a, r) => a + (typeof r.change === 'number' ? r.change : 0), 0), last: rows.length ? rows[rows.length - 1].state : null }];
+        }));
+        const bucket = HP_BUCKET[range], tot = range === 'year' ? 'day' : 'hour';
+        const [cur, prev, series] = await Promise.all([call(...win.cur, tot), call(...win.prev, tot), call(win.cur[0], win.live ? win.cur[1] : win.cur[1], bucket)]);
+        const rows = id => (series[id] || []).map(r => ({ t: r.start, v: typeof r.change === 'number' ? r.change : 0 }));
+        this._data[key] = { cur: totals(cur), prev: totals(prev), live: win.live, win, series: { p: rows(HP_SRC.p), q: rows(HP_SRC.q) } };
+      } catch (e) { console.warn('heat-pump-card', e); }
+      finally { this._loading = false; }
+      this._render();
+    }
+    _vals(totals, live) {
+      const hass = this._hass, v = {};
+      for (const [k, id] of Object.entries(HP_SRC)) {
+        const t = totals[k]; let x = t ? t.sum : 0;
+        if (live && t && typeof t.last === 'number') { const now = num(hass, id); if (now !== null) x += now >= t.last ? now - t.last : now; }
+        v[k] = Math.max(x, 0);
+      }
+      const tw = v.t + v.w;
+      if (tw > 0) { v.t = v.t * v.p / tw; v.w = v.w * v.p / tw; }
+      v.cop = v.p > 0.05 ? v.q / v.p : null;
+      v.cost = v.p * (num(hass, RATE) || 0);
+      return v;
+    }
+    _tile(e, name, icon, color, val, unit, badge = '') {
+      return `<div class="tile" data-e="${e}"><ha-icon icon="${icon}" style="color:${color}"></ha-icon><div class="val"><b>${esc(val)}</b>${unit ? `<small>${esc(unit)}</small>` : ''}</div><div class="name">${esc(name)}${badge}</div></div>`;
+    }
+    _render() {
+      const hass = this._hass, root = this.shadowRoot; if (!hass || !root) return;
+      const S = id => hass.states[id], st = id => S(id)?.state, n = id => num(hass, id);
+      const fx = (x, d = 1) => x === null || x === undefined ? '–' : x.toFixed(d);
+      const set = (sel, html) => { const el = root.querySelector(sel); if (el.innerHTML !== html) el.innerHTML = html; };
+      // Status
+      const mode = st(HP.mode) || '–', modeIcon = { Heating: 'mdi:radiator', 'Hot Water': 'mdi:water-boiler', Off: 'mdi:power-standby', Defrost: 'mdi:snowflake-melt' }[mode] || 'mdi:heat-pump';
+      const running = !['Off', 'Idle', 'unknown', 'unavailable', '–'].includes(mode);
+      const pin = n(HP.pin), pout = n(HP.pout), cop = n(HP.cop);
+      set('.status', `<span class="chip" data-e="${HP.mode}"><ha-icon icon="${modeIcon}" style="color:${running ? '#E8590C' : 'var(--secondary-text-color)'}"></ha-icon>${esc(mode)}</span>
+        <div class="line"><b>${fx(pin, 2)} kW</b> in → <b>${fx(pout, 2)} kW</b> heat · COP <b>${running && cop ? fx(cop, 1) : '–'}</b><br><small>Outside ${fx(n(HP.out), 0)}°C · flow ${fx(n(HP.flow))}° / return ${fx(n(HP.ret))}°</small></div>`);
+      set('.now', [
+        this._tile(HP.pin, 'Power in', 'mdi:flash', '#e0a500', fx(pin, 2), 'kW'),
+        this._tile(HP.pout, 'Heat out', 'mdi:fire', '#E8590C', fx(pout, 2), 'kW'),
+        this._tile(HP.cop, 'COP now', 'mdi:gauge', '#12b886', running && cop ? fx(cop, 2) : '–', ''),
+        this._tile(HP.comp, 'Compressor', 'mdi:sine-wave', '#868e96', fx(n(HP.comp), 0), 'Hz'),
+        this._tile(HP.flow, 'Flow', 'mdi:thermometer-chevron-up', '#fa5252', fx(n(HP.flow)), '°C'),
+        this._tile(HP.ret, 'Return', 'mdi:thermometer-chevron-down', '#4dabf7', fx(n(HP.ret)), '°C'),
+        this._tile(HP.dt, 'ΔT flow–return', 'mdi:delta', '#8a73cf', fx(n(HP.dt)), '°C'),
+        this._tile(HP.out, 'Outside', 'mdi:thermometer', '#38b0a2', fx(n(HP.out), 0), '°C'),
+      ].join(''));
+      // Hot water and zones
+      const zone = (id, title, icon, color, extra, on) => {
+        const a = S(id)?.attributes || {}, act = a.hvac_action;
+        return `<div class="zone" data-e="${id}"><ha-icon icon="${icon}" style="color:${color}"></ha-icon><div><div class="t">${title}</div>
+          <div class="v">${fx(a.current_temperature)}°<small>→ ${fx(a.temperature)}°</small></div><div class="s">${extra}</div></div>
+          <span class="badge${on ? ' on' : ''}">${on ? 'Heating' : act ? esc(act[0].toUpperCase() + act.slice(1)) : '–'}</span></div>`;
+      };
+      const yes = id => ['1', 'on', 'On', 'true'].includes(st(id));
+      set('.zones', [
+        zone(HP.dhw, 'Hot water tank', 'mdi:water-boiler', '#4dabf7', `${yes(HP.dhwRun) ? `Heating · ${fx(n(HP.dhwPin), 2)} kW` : `Phase ${esc(st(HP.phase) || '–')}`}`, yes(HP.dhwRun)),
+        zone(HP.z1, '1st floor', 'mdi:home-floor-1', '#fa5252', `Flow target ${fx(n(HP.z1Flow))}° · ${yes(HP.z1Call) ? 'calling for heat' : 'not calling'}`, yes(HP.z1Call) && yes(HP.heatRun)),
+        zone(HP.z2, 'Ground floor', 'mdi:home-floor-g', '#E8590C', `Flow target ${fx(n(HP.z2Flow))}° · ${yes(HP.z2Call) ? 'calling for heat' : 'not calling'}`, yes(HP.z2Call) && yes(HP.heatRun)),
+      ].join(''));
+      // Period
+      const zoneName = hass.config.time_zone, range = this._range, off = this._offset;
+      for (const b of root.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.r === range);
+      root.querySelector('.next').disabled = off >= 0;
+      const data = this._data[this._key], win = data ? data.win : periodWindows(range, off, zoneName);
+      const s0 = win.cur[0], last = new Date(periodWindows(range, off, zoneName).cur[1] - 1);
+      const F = o => fmtDate(s0, zoneName, o), L = o => fmtDate(last, zoneName, o);
+      let title, sub;
+      if (range === 'day') { title = off === 0 ? 'Today' : off === -1 ? 'Yesterday' : F({ weekday: 'long' }); sub = F({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
+      else if (range === 'week') { title = off === 0 ? 'This week' : off === -1 ? 'Last week' : `Week of ${F({ day: 'numeric', month: 'short' })}`; sub = `${F({ day: 'numeric', month: 'short' })} – ${L({ day: 'numeric', month: 'short', year: 'numeric' })}`; }
+      else if (range === 'month') { title = off === 0 ? 'This month' : off === -1 ? 'Last month' : F({ month: 'long' }); sub = F({ month: 'long', year: 'numeric' }); }
+      else { title = off === 0 ? 'This year' : off === -1 ? 'Last year' : F({ year: 'numeric' }); sub = F({ year: 'numeric' }); }
+      root.querySelector('.date b').textContent = title; root.querySelector('.date span').textContent = sub;
+      const head = root.querySelector('.head'), period = root.querySelector('.period');
+      head.classList.toggle('loading', !data); period.classList.toggle('loading', !data);
+      if (data) {
+        const v = this._vals(data.cur, data.live), pv = this._vals(data.prev, false);
+        let h = `<b>${fx(v.p, 1)} kWh</b> electricity → <b>${fx(v.q, 1)} kWh</b> heat · COP <b>${fx(v.cop, 2)}</b>` + (v.cost > 0 ? ` · 💶 <b>€${v.cost.toFixed(2)}</b>` : '');
+        if (pv.p >= 0.1) { const dd = Math.round((v.p - pv.p) / pv.p * 100); h += `<br><small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% electricity vs ${VS[range][win.live ? 0 : 1]}</small>`; }
+        set('.head', h);
+        const cmp = k => { if (!(pv[k] >= 0.1) || v[k] === null) return ''; const dd = Math.round((v[k] - pv[k]) / pv[k] * 100); return dd ? `<i class="${dd > 0 ? 'up' : 'down'}">${dd > 0 ? '▲' : '▼'}${Math.abs(dd)}%</i>` : ''; };
+        const copBadge = v.cop !== null && pv.cop ? (() => { const d = v.cop - pv.cop; return Math.abs(d) >= 0.05 ? `<i class="${d > 0 ? 'down' : 'up'}">${d > 0 ? '▲' : '▼'}${Math.abs(d).toFixed(2)}</i>` : ''; })() : '';
+        set('.energy', [
+          this._tile(HP_SRC.p, 'Electricity', 'mdi:flash', '#e0a500', fx(v.p, 2), 'kWh', cmp('p')),
+          this._tile(HP_SRC.t, 'Heating', 'mdi:radiator', '#fa5252', fx(v.t, 2), 'kWh', cmp('t')),
+          this._tile(HP_SRC.w, 'Hot water', 'mdi:water-boiler', '#4dabf7', fx(v.w, 2), 'kWh', cmp('w')),
+          this._tile(HP_SRC.q, 'Heat made', 'mdi:heat-wave', '#f08c00', fx(v.q, 2), 'kWh', cmp('q')),
+          this._tile(HP_SRC.q, 'COP', 'mdi:gauge', '#12b886', fx(v.cop, 2), '', copBadge),
+          this._tile(RATE, 'Cost', 'mdi:cash', '#2e9e5b', v.cost > 0 ? `€${v.cost.toFixed(2)}` : '–', '', cmp('cost')),
+        ].join(''));
+        this._chart(root.querySelector('.chart'), data, range, zoneName);
+      } else if (!head.innerHTML) head.textContent = 'Calculating…';
+      // Health
+      const okState = (id, good) => { const x = st(id); return good.includes(x) ? 'ok' : 'warn'; };
+      set('.health', [
+        this._tile(HP.fault, 'Fault', 'mdi:alert-circle-outline', '#868e96', st(HP.fault) || '–', '', ''),
+        this._tile(HP.error, 'Error code', 'mdi:alert-outline', '#868e96', st(HP.error) || '–', ''),
+        this._tile(HP.defrost, 'Defrost', 'mdi:snowflake-melt', '#4dabf7', st(HP.defrost) || '–', ''),
+        this._tile(HP.booster, 'Booster heater', 'mdi:heating-coil', '#fa5252', st(HP.booster) || '–', ''),
+        this._tile(HP.immersion, 'Immersion', 'mdi:water-boiler-alert', '#E8590C', st(HP.immersion) || '–', ''),
+        this._tile(HP.hours, 'Run hours', 'mdi:timer-outline', '#868e96', fx(n(HP.hours), 0), 'h'),
+        this._tile(HP.bridge, 'Bridge', 'mdi:wifi', okState(HP.bridge, ['online']) === 'ok' ? '#2e9e5b' : '#d05a52', st(HP.bridge) || '–', ''),
+      ].join(''));
+    }
+    _chart(el, data, range, zone) {
+      const p = data.series.p, q = data.series.q, key = this._key + '|' + p.length + '|' + p.reduce((a, r) => a + r.v, 0).toFixed(3);
+      if (el.dataset.key === key) return;
+      el.dataset.key = key;
+      if (!p.length) { el.innerHTML = ''; return; }
+      const qBy = new Map(q.map(r => [r.t, r.v])), W = 1000, H = 130, top = 8, bottom = 18, n = p.length;
+      const max = Math.max(0.1, ...p.map(r => Math.max(r.v, qBy.get(r.t) || 0)));
+      const bw = W / n, y = v => top + (H - top - bottom) * (1 - v / max);
+      const lab = t => range === 'day' ? fmtDate(new Date(t), zone, { hour: '2-digit', hourCycle: 'h23' }) : range === 'year' ? fmtDate(new Date(t), zone, { month: 'short' }) : fmtDate(new Date(t), zone, { day: 'numeric' });
+      const every = range === 'day' ? 3 : range === 'month' ? 5 : 1;
+      const bars = p.map((r, i) => {
+        const qv = qBy.get(r.t) || 0, x = i * bw;
+        const tip = `${lab(r.t)}${range === 'day' ? ':00' : ''} — ${r.v.toFixed(2)} kWh electricity, ${qv.toFixed(2)} kWh heat${r.v > 0.02 ? `, COP ${(qv / r.v).toFixed(1)}` : ''}`;
+        return `<g><title>${esc(tip)}</title><rect x="${(x + bw * .12).toFixed(1)}" y="${y(qv).toFixed(1)}" width="${(bw * .76).toFixed(1)}" height="${(H - bottom - y(qv)).toFixed(1)}" rx="3" fill="#f08c00" opacity=".28"/>
+          <rect x="${(x + bw * .3).toFixed(1)}" y="${y(r.v).toFixed(1)}" width="${(bw * .4).toFixed(1)}" height="${(H - bottom - y(r.v)).toFixed(1)}" rx="2" fill="#e0a500"/>
+          ${i % every === 0 ? `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="22" fill="var(--secondary-text-color)">${esc(lab(r.t))}</text>` : ''}</g>`;
+      }).join('');
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}<line x1="0" x2="${W}" y1="${H - bottom}" y2="${H - bottom}" stroke="var(--divider-color)"/></svg>
+        <div class="legend"><span><i style="background:#e0a500"></i>Electricity</span><span><i style="background:#f08c00;opacity:.4"></i>Heat made</span><span>max ${max.toFixed(1)} kWh</span></div>`;
+    }
+  }
+  if (!customElements.get('heat-pump-card')) customElements.define('heat-pump-card', HeatPumpCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: 'heat-pump-card', name: 'Heat pump card', description: 'Ecodan heat pump: live status, zones, period energy with chart, health.' });
+
+  // ---------------------------------------------------------------------------------------------------------------
   // live-period-tile: a tile showing how much a cumulative counter (kWh) grew over today / yesterday / this week /
   // this month, without a utility-meter helper. Long-term statistics plus the live state, so "today" is instant.
   //   type: custom:live-period-tile   entity: sensor.x   period: today|yesterday|week|month   name, icon, color, vertical
