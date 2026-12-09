@@ -353,8 +353,8 @@
           .tile{padding:4px 2px;column-gap:5px;grid-template-columns:22px 1fr}
           .tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
           .val b{font-size:16px}
-          .name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.25;min-height:2.5em}
-          .name i{display:block;margin-left:0;white-space:nowrap}
+          .name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;letter-spacing:-.1px}
+          .name i{margin-left:3px;font-size:9.5px}
         }
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
         <div class="step"><button class="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="date"><b></b><span></span></div>
@@ -508,8 +508,8 @@
           .tile{padding:4px 2px;column-gap:5px;grid-template-columns:22px 1fr}
           .tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
           .val b{font-size:16px}
-          .name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.25;min-height:2.5em}
-          .name i{display:block;margin-left:0;white-space:nowrap}
+          .name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;letter-spacing:-.1px}
+          .name i{margin-left:3px;font-size:9.5px}
         }
         @media (max-width:600px){
           .zones{gap:6px}
@@ -621,7 +621,7 @@
       set('.now', [
         this._tile(HP.pin, 'Power in', 'mdi:flash', '#e0a500', fx(pin, 2), 'kW'),
         this._tile(HP.pout, 'Heat out', 'mdi:fire', '#E8590C', fx(pout, 2), 'kW'),
-        this._tile(HP.cop, 'COP now', 'mdi:gauge', '#12b886', running && cop && pin > 0.02 ? fx(cop, 2) : '0.00', '', running && cop && pin > 0.02 ? '' : '<i>idle</i>'),
+        this._tile(HP.cop, 'COP now', 'mdi:gauge', '#12b886', running && cop && pin > 0.02 ? fx(cop, 2) : '0.00', ''),
         this._tile(HP.flow, 'Flow', 'mdi:thermometer-chevron-up', '#fa5252', fx(n(HP.flow)), '°C'),
         this._tile(HP.ret, 'Return', 'mdi:thermometer-chevron-down', '#4dabf7', fx(n(HP.ret)), '°C'),
         this._tile(HP.out, 'Outside', 'mdi:thermometer', '#38b0a2', fx(n(HP.out), 0), '°C'),
