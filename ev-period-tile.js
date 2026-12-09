@@ -256,7 +256,9 @@
     _build() {
       const root = this.attachShadow({ mode: 'open' });
       root.innerHTML = `<style>
-        ha-card{background:var(--card-background-color);border-radius:24px;padding:16px 16px 18px;box-shadow:none;border:none;width:100%;max-width:1150px;margin:0 auto;box-sizing:border-box}
+        :host{display:block;padding:16px;box-sizing:border-box}
+        ha-card{background:var(--card-background-color);border-radius:24px;padding:16px 16px 18px;box-shadow:0 1px 3px rgba(0,0,0,.06);border:none;width:100%;max-width:1150px;margin:0 auto;box-sizing:border-box}
+        @media (max-width:600px){:host{padding:8px}ha-card{border-radius:20px;padding:12px 10px 14px}}
         button{font-family:inherit;-webkit-tap-highlight-color:transparent}
         .picker{max-width:440px;margin:0 auto 10px}
         .seg{display:flex;background:var(--secondary-background-color);border-radius:12px;padding:3px;gap:2px}
