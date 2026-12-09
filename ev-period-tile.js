@@ -244,13 +244,13 @@
   const BUCKET = { day: 'hour', week: 'day', month: 'day', year: 'month' };
   const CHART_CSS = `
         .chart{margin:12px 4px 0}
-        .plot{display:flex;gap:2px;height:150px}
+        .plot{display:flex;gap:2px;height:150px;container-type:inline-size}
         .col{flex:1;min-width:0;display:flex;flex-direction:column}
         .bars{flex:1;position:relative;border-bottom:1px solid var(--divider-color)}
         .bars span{position:absolute}
         .bars .wide{left:8%;right:8%;bottom:0;border-radius:3px 3px 0 0;opacity:.28}
         .bars .narrow{left:30%;right:30%;bottom:0;border-radius:2px 2px 0 0}
-        .bars .stk{left:50%;width:min(70%,18px);transform:translateX(-50%)}
+        .bars .stk{left:50%;width:min(18px,2.2cqw);transform:translateX(-50%)}
         .bars .stk.top{border-radius:3px 3px 0 0}
         .col:hover .bars{background:var(--secondary-background-color);border-radius:4px 4px 0 0}
         .x{height:16px;line-height:16px;font-size:10px;color:var(--secondary-text-color);text-align:center;white-space:nowrap;overflow:visible}
@@ -335,6 +335,7 @@
         .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px;min-height:58px;box-sizing:border-box}
         .body,.head,.chart{transition:opacity .15s}.loading{opacity:.35}
         .head small{display:block;font-size:11.5px;color:var(--secondary-text-color)}
+        .head{min-height:3.6em;box-sizing:border-box}
         .head .line{display:block}
         @media (max-width:600px){.head .cost{display:block}.head .sep{display:none}}
         .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:10px 6px 2px}
@@ -352,8 +353,8 @@
           .tile{padding:4px 2px;column-gap:5px;grid-template-columns:22px 1fr}
           .tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
           .val b{font-size:16px}
-          .name{overflow:visible;white-space:normal;line-height:1.25}
-          .name i{white-space:nowrap}
+          .name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.25;min-height:2.5em}
+          .name i{display:block;margin-left:0;white-space:nowrap}
         }
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
         <div class="step"><button class="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="date"><b></b><span></span></div>
@@ -507,8 +508,8 @@
           .tile{padding:4px 2px;column-gap:5px;grid-template-columns:22px 1fr}
           .tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
           .val b{font-size:16px}
-          .name{overflow:visible;white-space:normal;line-height:1.25}
-          .name i{white-space:nowrap}
+          .name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.25;min-height:2.5em}
+          .name i{display:block;margin-left:0;white-space:nowrap}
         }
         @media (max-width:600px){
           .zones{gap:6px}
@@ -542,6 +543,7 @@
         .date span{font-size:11.5px;color:var(--secondary-text-color)}
         .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px;min-height:40px}
         .head small{display:block;font-size:11.5px;color:var(--secondary-text-color)}
+        .head{min-height:3.6em;box-sizing:border-box}
         .head .line{display:block}
         @media (max-width:600px){.head .cost{display:block}.head .sep{display:none}}
         .period,.head{transition:opacity .15s}.loading{opacity:.35}
