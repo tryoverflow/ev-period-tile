@@ -268,7 +268,8 @@
         .tabs button{flex:1;min-width:max-content;height:36px;padding:0 10px;background:none;border:none;border-bottom:2px solid transparent;font:500 13px var(--ha-font-family-body,inherit);color:var(--secondary-text-color);cursor:pointer;white-space:nowrap}
         .tabs button.on{border-bottom-color:var(--primary-color);color:var(--primary-color);font-weight:700}
         .date{text-align:center;font-size:12px;color:var(--secondary-text-color);padding:0 0 10px}
-        .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px}
+        .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px;min-height:58px;box-sizing:border-box}
+        .body,.head{transition:opacity .15s}.loading{opacity:.35}
         .head small{font-size:11.5px;color:var(--secondary-text-color)}
         .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:10px 6px 2px}
         .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 9px}
@@ -316,7 +317,8 @@
       root.querySelector('.date').textContent = sameDay ? fmtDate(last, zone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
         : `${fmtDate(s, zone, { day: 'numeric', month: 'short' })} – ${fmtDate(last, zone, { day: 'numeric', month: 'short', year: 'numeric' })}`;
       const head = root.querySelector('.head'), body = root.querySelector('.body');
-      if (!data) { head.textContent = 'Calculating…'; if (!body.innerHTML) body.innerHTML = ''; return; }
+      body.classList.toggle('loading', !data); head.classList.toggle('loading', !data);
+      if (!data) { if (!head.innerHTML) head.textContent = 'Calculating…'; return; }
       const v = metrics(hass, data.cur, data.live), pv = metrics(hass, data.prev, false);
       const f2 = x => x === null || x === undefined ? '–' : x.toFixed(2);
       // Headline: where the house's energy came from, cost, and change against the previous period.
