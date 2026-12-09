@@ -449,6 +449,7 @@
     fault: 'sensor.ecodan_ashp_fault_code', error: 'sensor.ecodan_ashp_error_code', booster: 'sensor.ecodan_ashp_booster_heater_1',
     immersion: 'sensor.ecodan_ashp_immersion_heater', defrost: 'sensor.ecodan_ashp_defrost', hours: 'sensor.ecodan_ashp_run_hours',
     bridge: 'sensor.ecodan_ashp_bridge_status',
+    room1: 'climate.bedroom_bedroom', room2: 'climate.kitchen_kitchen',
   };
   const HP_SRC = { p: SRC.p, t: SRC.t, w: SRC.w, q: SRC.q };
   const HP_BUCKET = { day: 'hour', week: 'day', month: 'day', year: 'month' };
@@ -621,8 +622,8 @@
       const yes = id => ['1', 'on', 'On', 'true'].includes(st(id));
       set('.zones', [
         zone(HP.dhw, 'Hot water tank', 'mdi:water-boiler', '#4dabf7', `${yes(HP.dhwRun) ? `Heating · ${fx(n(HP.dhwPin), 2)} kW` : `Phase ${esc(st(HP.phase) || '–')}`}`, yes(HP.dhwRun)),
-        zone(HP.z1, '1st floor', 'mdi:home-floor-1', '#fa5252', `Flow target ${fx(n(HP.z1Flow))}° · ${yes(HP.z1Call) ? 'calling for heat' : 'not calling'}`, yes(HP.z1Call) && yes(HP.heatRun)),
-        zone(HP.z2, 'Ground floor', 'mdi:home-floor-g', '#E8590C', `Flow target ${fx(n(HP.z2Flow))}° · ${yes(HP.z2Call) ? 'calling for heat' : 'not calling'}`, yes(HP.z2Call) && yes(HP.heatRun)),
+        zone(HP.room1, '1st floor · Bedroom', 'mdi:home-floor-1', '#fa5252', yes(HP.z1Call) ? `Flow ${fx(n(HP.flow))}° → ${fx(n(HP.z1Flow))}° · calling for heat` : `Flow target ${fx(n(HP.z1Flow))}° · not calling`, S(HP.room1)?.attributes.hvac_action === 'heating'),
+        zone(HP.room2, 'Ground floor · Kitchen', 'mdi:home-floor-g', '#E8590C', yes(HP.z2Call) ? `Flow ${fx(n(HP.flow))}° → ${fx(n(HP.z2Flow))}° · calling for heat` : `Flow target ${fx(n(HP.z2Flow))}° · not calling`, S(HP.room2)?.attributes.hvac_action === 'heating'),
       ].join(''));
       // Period
       const zoneName = hass.config.time_zone, range = this._range, off = this._offset;
@@ -670,9 +671,13 @@
     }
     _chart(el, data, range, zone) {
       const ax = slotAxis(range, zone, data.win), P = ax.bin(data.series.p), Q = ax.bin(data.series.q);
-      const cols = P.map((v, i) => ({ mode: 'pair', layers: [{ v: Q[i], color: '#f08c00' }, { v, color: '#e0a500' }],
-        tip: v === null ? `${ax.tip(i)} — no data` : `${ax.tip(i)} — ${v.toFixed(2)} kWh electricity, ${(Q[i] || 0).toFixed(2)} kWh heat${v > 0.02 ? `, COP ${((Q[i] || 0) / v).toFixed(1)}` : ''}` }));
-      renderChart(el, `${this._key}|${P.reduce((a, v) => a + (v || 0), 0).toFixed(3)}`, ax, cols, [['Electricity', '#e0a500'], ['Heat made', '#f08c00', .4]]);
+      const cols = P.map((v, i) => {
+        if (v === null) return { mode: 'stack', layers: [], tip: `${ax.tip(i)} — no data` };
+        const q = Q[i] || 0, air = Math.max(q - v, 0);
+        return { mode: 'stack', layers: [{ v, color: '#e0a500' }, { v: air, color: '#4dabf7' }],
+          tip: `${ax.tip(i)} — ${q.toFixed(2)} kWh heat made: ${v.toFixed(2)} electricity + ${air.toFixed(2)} from the air${v > 0.02 ? `, COP ${(q / v).toFixed(1)}` : ''}` };
+      });
+      renderChart(el, `${this._key}|${P.reduce((a, v) => a + (v || 0), 0).toFixed(3)}`, ax, cols, [['Electricity', '#e0a500'], ['From the air', '#4dabf7']]);
     }
   }
   if (!customElements.get('heat-pump-card')) customElements.define('heat-pump-card', HeatPumpCard);
