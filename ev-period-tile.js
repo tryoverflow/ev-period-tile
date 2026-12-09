@@ -613,15 +613,15 @@
       const fx = (x, d = 1) => x === null || x === undefined ? '–' : x.toFixed(d);
       const set = (sel, html) => { const el = root.querySelector(sel); if (el.innerHTML !== html) el.innerHTML = html; };
       // Status
-      const mode = st(HP.mode) || '–', modeIcon = { Heating: 'mdi:radiator', 'Hot Water': 'mdi:water-boiler', Off: 'mdi:power-standby', Defrost: 'mdi:snowflake-melt' }[mode] || 'mdi:heat-pump';
+      const mode = st(HP.mode) || '–', modeIcon = 'mdi:radiator';
       const running = !['Off', 'Idle', 'unknown', 'unavailable', '–'].includes(mode);
       const pin = n(HP.pin), pout = n(HP.pout), cop = n(HP.cop);
       set('.status', `<span class="chip" data-e="${HP.mode}"><ha-icon icon="${modeIcon}" style="color:${running ? '#E8590C' : 'var(--secondary-text-color)'}"></ha-icon>${esc(mode)}</span>
-        <div class="line"><b>${fx(pin, 2)} kW</b> in → <b>${fx(pout, 2)} kW</b> heat · COP <b>${running && cop ? fx(cop, 1) : '–'}</b><br><small>Outside ${fx(n(HP.out), 0)}°C</small></div>`);
+        <div class="line"><b>${fx(pin, 2)} kW</b> in → <b>${fx(pout, 2)} kW</b> heat<br><small>Outside ${fx(n(HP.out), 0)}°C</small></div>`);
       set('.now', [
         this._tile(HP.pin, 'Power in', 'mdi:flash', '#e0a500', fx(pin, 2), 'kW'),
         this._tile(HP.pout, 'Heat out', 'mdi:fire', '#E8590C', fx(pout, 2), 'kW'),
-        this._tile(HP.cop, 'COP now', 'mdi:gauge', '#12b886', running && cop ? fx(cop, 2) : '–', ''),
+        this._tile(HP.cop, 'COP now', 'mdi:gauge', '#12b886', running && cop && pin > 0.02 ? fx(cop, 2) : '0.00', '', running && cop && pin > 0.02 ? '' : '<i>idle</i>'),
         this._tile(HP.flow, 'Flow', 'mdi:thermometer-chevron-up', '#fa5252', fx(n(HP.flow)), '°C'),
         this._tile(HP.ret, 'Return', 'mdi:thermometer-chevron-down', '#4dabf7', fx(n(HP.ret)), '°C'),
         this._tile(HP.out, 'Outside', 'mdi:thermometer', '#38b0a2', fx(n(HP.out), 0), '°C'),
