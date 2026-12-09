@@ -145,4 +145,206 @@
     }
   };
   setInterval(tick, 250);
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // usage-period-card: the Usage tab. Period tabs (Today … Year), headline, and Came from / Went to / By device tiles,
+  // each compared with the matching previous period. Totals come from long-term statistics; for periods that run up
+  // to now, the live sensor states are added on top, so Today updates the moment a sensor changes.
+  // ---------------------------------------------------------------------------------------------------------------
+  const SRC = {
+    s: 'sensor.sigen_plant_total_pv_generation', h: 'sensor.sigen_plant_total_load_consumption',
+    b: 'sensor.sigen_plant_total_imported_energy', x: 'sensor.sigen_plant_total_exported_energy',
+    i: 'sensor.sigen_plant_total_charged_energy_of_the_ess', o: 'sensor.sigen_plant_total_discharged_energy_of_the_ess',
+    p: 'sensor.ecodan_ashp_heat_pump_electricity_in', t: 'sensor.ecodan_ashp_heat_pump_heating_electricity',
+    w: 'sensor.ecodan_ashp_heat_pump_hot_water_electricity', e: 'sensor.zappi_23970618_myenergi_zappi_23970618_energy_used_today',
+    m: 'sensor.samsung_washer_da_wm_tp1_21_common_energy', d: 'sensor.samsung_dryer_da_wm_tp1_21_common_energy',
+    g: 'sensor.grid_to_battery_energy', q: 'sensor.ecodan_ashp_heat_pump_heat_out',
+  };
+  // Older counters whose history continues in the newer ones: their changes are added in.
+  const LEGACY = { m: 'sensor.laundry_room_washer_energy', d: 'sensor.laundry_room_dryer_energy' };
+  const RATE = 'input_number.electricity_rate', EXPORT_RATE = 'input_number.electricity_export_rate';
+  const SOC = 'sensor.sigen_plant_battery_state_of_charge', CAPACITY = 'sensor.sigen_plant_rated_energy_capacity';
+  const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Week'], ['7d', '7 days'], ['month', 'Month'], ['lastmonth', 'Last month'], ['year', 'Year']];
+  const VS = { today: 'same time yesterday', yesterday: 'the day before', week: 'same point last week', '7d': 'the previous 7 days',
+    month: 'same point last month', lastmonth: 'the month before', year: 'same point last year' };
+  const SECTIONS = [
+    ['Came from', [
+      ['s', 'Solar', 'mdi:solar-power', '#e0a500'], ['b', 'Bought', 'mdi:transmission-tower-import', '#d05a52'],
+      ['o', 'Battery out', 'mdi:battery-minus-variant', '#e0923a']]],
+    ['Went to', [
+      ['h', 'House', 'mdi:home-lightning-bolt', '#4a90d9'], ['x', 'Sold', 'mdi:transmission-tower-export', '#5bbd6a'],
+      ['i', 'Battery in', 'mdi:battery-plus-variant', '#38b0a2'], ['batt', 'Battery now', 'mdi:home-battery', '#6c7ee1'],
+      ['su', 'Solar used', 'mdi:solar-power-variant', '#c99a00'], ['g', 'Grid → battery', 'mdi:battery-arrow-up', '#b5544c']]],
+    ['By device', [
+      ['p', 'Heat pump', 'mdi:heat-pump', '#E8590C'], ['t', 'Heating', 'mdi:radiator', '#fa5252'],
+      ['w', 'Hot water', 'mdi:water-boiler', '#4dabf7'], ['e', 'EV', 'mdi:ev-station', '#0CA678'],
+      ['m', 'Washer', 'mdi:washing-machine', '#2cafc6'], ['d', 'Dryer', 'mdi:tumble-dryer', '#8a73cf'],
+      ['other', 'Other', 'mdi:dots-horizontal-circle-outline', '#868e96'], ['q', 'Heat made', 'mdi:heat-wave', '#f08c00'],
+      ['cop', 'Heat pump COP', 'mdi:gauge', '#12b886']]],
+  ];
+  const TAP = { ...SRC, batt: SOC, su: SRC.s, other: SRC.h, cop: SRC.q };
+  const DAY = 86400000;
+
+  const periodWindows = (key, zone) => {
+    const now = new Date(), { y, m, d } = parts(now, zone), at = (...f) => zoneDate(zone, ...f);
+    const mid = at(y, m, d);
+    switch (key) {
+      case 'today': return { live: true, cur: [mid, now], prev: [at(y, m, d - 1), new Date(now - DAY)] };
+      case 'yesterday': return { live: false, cur: [at(y, m, d - 1), mid], prev: [at(y, m, d - 2), at(y, m, d - 1)] };
+      case 'week': {
+        const wd = (new Date(Date.UTC(y, m, d)).getUTCDay() + 6) % 7, cs = at(y, m, d - wd);
+        return { live: true, cur: [cs, now], prev: [at(y, m, d - wd - 7), new Date(now - 7 * DAY)] };
+      }
+      case '7d': return { live: true, cur: [new Date(now - 7 * DAY), now], prev: [new Date(now - 14 * DAY), new Date(now - 7 * DAY)] };
+      case 'lastmonth': return { live: false, cur: [at(y, m - 1, 1), at(y, m, 1)], prev: [at(y, m - 2, 1), at(y, m - 1, 1)] };
+      case 'year': {
+        const cs = at(y, 0, 1), ps = at(y - 1, 0, 1);
+        return { live: true, cur: [cs, now], prev: [ps, new Date(ps.getTime() + (now - cs))] };
+      }
+      default: { // month
+        const cs = at(y, m, 1), ps = at(y, m - 1, 1);
+        return { live: true, cur: [cs, now], prev: [ps, new Date(Math.min(ps.getTime() + (now - cs), cs.getTime()))] };
+      }
+    }
+  };
+
+  // Sum of each counter's change over [start, end), plus the last recorded state (to add live progress onto).
+  const fetchTotals = async (hass, start, end, period) => {
+    const ids = [...Object.values(SRC), ...Object.values(LEGACY)];
+    const res = await hass.callWS({ type: 'recorder/statistics_during_period', statistic_ids: ids, period, types: ['change', 'state'],
+      start_time: start.toISOString(), end_time: end.toISOString() });
+    const out = {};
+    for (const [k, id] of Object.entries(SRC)) {
+      const rows = res[id] || [], sum = r => (r || []).reduce((a, x) => a + (typeof x.change === 'number' ? x.change : 0), 0);
+      out[k] = { sum: sum(rows) + (LEGACY[k] ? sum(res[LEGACY[k]]) : 0), last: rows.length ? rows[rows.length - 1].state : null };
+    }
+    return out;
+  };
+
+  const num = (hass, id) => { const v = parseFloat(hass.states[id]?.state); return Number.isFinite(v) ? v : null; };
+
+  // Final metric values: totals (+ live progress since the last statistic), split and derived metrics.
+  const metrics = (hass, totals, live) => {
+    const v = {};
+    for (const [k, id] of Object.entries(SRC)) {
+      const t = totals[k];
+      let x = t ? t.sum : 0;
+      if (live && t && typeof t.last === 'number') {
+        const now = num(hass, id);
+        if (now !== null) x += now >= t.last ? now - t.last : now; // below the last state: the counter reset since
+      }
+      v[k] = Math.max(x, 0);
+    }
+    // Heating and hot water are metered separately; scale them to the heat pump's total.
+    const tw = v.t + v.w;
+    if (tw > 0) { v.t = v.t * v.p / tw; v.w = v.w * v.p / tw; }
+    v.su = Math.max(v.s - v.x, 0);
+    v.other = Math.max(v.h - v.p - v.e - v.m - v.d, 0);
+    v.cop = v.p > 0.05 ? v.q / v.p : null;
+    return v;
+  };
+
+  const fmtDate = (date, zone, opts) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, ...opts }).format(date);
+
+  class UsagePeriodCard extends HTMLElement {
+    setConfig(config) { this._config = config || {}; this._period = 'today'; this._data = {}; }
+    getCardSize() { return 8; }
+    getGridOptions() { return { columns: 'full' }; }
+    connectedCallback() {
+      if (!this._timer) this._timer = setInterval(() => this._refresh(true), 300000);
+    }
+    disconnectedCallback() { clearInterval(this._timer); this._timer = null; }
+    set hass(hass) {
+      this._hass = hass;
+      if (!this.shadowRoot) this._build();
+      if (!this._data[this._period] && !this._loading) this._refresh();
+      if (!this._raf) this._raf = requestAnimationFrame(() => { this._raf = null; this._render(); });
+    }
+    _build() {
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = `<style>
+        ha-card{background:var(--card-background-color);border-radius:24px;padding:16px 16px 18px;box-shadow:none;border:none;width:100%;max-width:1150px;margin:0 auto;box-sizing:border-box}
+        .tabs{display:flex;border-bottom:1px solid var(--divider-color);margin-bottom:8px;padding:0 2px;overflow-x:auto;scrollbar-width:none}
+        .tabs button{flex:1;min-width:max-content;height:36px;padding:0 10px;background:none;border:none;border-bottom:2px solid transparent;font:500 13px var(--ha-font-family-body,inherit);color:var(--secondary-text-color);cursor:pointer;white-space:nowrap}
+        .tabs button.on{border-bottom-color:var(--primary-color);color:var(--primary-color);font-weight:700}
+        .date{text-align:center;font-size:12px;color:var(--secondary-text-color);padding:0 0 10px}
+        .head{text-align:center;font-size:13px;color:var(--primary-text-color);line-height:1.5;padding:2px 6px 4px}
+        .head small{font-size:11.5px;color:var(--secondary-text-color)}
+        .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:10px 6px 2px}
+        .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 9px}
+        .tile{display:grid;grid-template-columns:26px 1fr;grid-template-areas:'icon value' '. name';align-items:center;column-gap:7px;padding:4px 8px;border-radius:10px;cursor:pointer;min-width:0}
+        .tile:hover{background:var(--secondary-background-color)}
+        .tile ha-icon{grid-area:icon;--mdc-icon-size:21px;width:26px;height:26px;display:flex;align-items:center;justify-content:center}
+        .val{grid-area:value;display:flex;align-items:baseline;min-width:0}
+        .val b{font-size:17px;font-weight:700;color:var(--primary-text-color);line-height:1;white-space:nowrap}
+        .val small{font-size:11px;color:var(--secondary-text-color);margin-left:3px}
+        .name{grid-area:name;font-size:10px;font-weight:500;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .name i{font-style:normal;font-weight:600;margin-left:4px}
+        .up{color:#d05a52}.down{color:#2e9e5b}
+      </style><ha-card><div class="tabs"></div><div class="date"></div><div class="head"></div><div class="body"></div></ha-card>`;
+      const tabs = root.querySelector('.tabs');
+      tabs.innerHTML = PERIODS.map(([k, n]) => `<button data-p="${k}">${n}</button>`).join('');
+      tabs.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        this._period = b.dataset.p; this._render(); this._refresh();
+      });
+      root.querySelector('.body').addEventListener('click', e => {
+        const t = e.target.closest('.tile'); if (!t) return;
+        this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: TAP[t.dataset.k] } }));
+      });
+    }
+    async _refresh(timed) {
+      const hass = this._hass; if (!hass) return;
+      const key = this._period, win = periodWindows(key, hass.config.time_zone);
+      if (timed && !win.live && this._data[key]) return;
+      const period = key === 'year' ? 'day' : 'hour';
+      this._loading = true;
+      try {
+        const [cur, prev] = await Promise.all([fetchTotals(hass, ...win.cur, period), fetchTotals(hass, ...win.prev, period)]);
+        this._data[key] = { cur, prev, live: win.live, win };
+      } catch (e) { console.warn('usage-period-card', e); }
+      finally { this._loading = false; }
+      this._render();
+    }
+    _render() {
+      const hass = this._hass, root = this.shadowRoot; if (!hass || !root) return;
+      const key = this._period, zone = hass.config.time_zone;
+      for (const b of root.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.p === key);
+      const data = this._data[key], win = data ? data.win : periodWindows(key, zone);
+      const [s, e] = win.cur, last = win.live ? e : new Date(e - 1);
+      const sameDay = fmtDate(s, zone, { dateStyle: 'short' }) === fmtDate(last, zone, { dateStyle: 'short' });
+      root.querySelector('.date').textContent = sameDay ? fmtDate(last, zone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+        : `${fmtDate(s, zone, { day: 'numeric', month: 'short' })} – ${fmtDate(last, zone, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+      const head = root.querySelector('.head'), body = root.querySelector('.body');
+      if (!data) { head.textContent = 'Calculating…'; if (!body.innerHTML) body.innerHTML = ''; return; }
+      const v = metrics(hass, data.cur, data.live), pv = metrics(hass, data.prev, false);
+      const f2 = x => x === null || x === undefined ? '–' : x.toFixed(2);
+      // Headline: where the house's energy came from, cost, and change against the previous period.
+      let h = '';
+      if (v.h > 0) {
+        const gh = Math.min(Math.max(v.b - v.g, 0), v.h), bo = Math.min(v.o, v.h - gh);
+        const gp = Math.round(gh / v.h * 100), bp = Math.round(bo / v.h * 100), sp = 100 - gp - bp;
+        h = `<b>${v.h.toFixed(1)} kWh</b> used · ☀ <b>${sp}%</b> solar · 🔋 <b>${bp}%</b> battery · ${gp}% grid`;
+        const r = num(hass, RATE) || 0, xr = num(hass, EXPORT_RATE) || 0;
+        if (r > 0) h += `<br>💶 <b>€${(v.b * r).toFixed(2)}</b> spent` + (xr > 0 ? ` · €${(v.x * xr).toFixed(2)} earned · net €${(v.b * r - v.x * xr).toFixed(2)}` : '');
+        if (pv.h >= 0.1) { const dd = Math.round((v.h - pv.h) / pv.h * 100); h += `<br><small>${dd > 0 ? '▲' : '▼'} ${Math.abs(dd)}% vs ${VS[key]}</small>`; }
+      } else h = 'No usage recorded yet';
+      if (head.innerHTML !== h) head.innerHTML = h;
+      const soc = num(hass, SOC), cap = num(hass, CAPACITY);
+      const html = SECTIONS.map(([label, tiles]) => `<div class="lbl">${label}</div><div class="grid">${tiles.map(([k, name, icon, color]) => {
+        let val, unit = 'kWh', badge = '';
+        if (k === 'batt') { val = soc !== null && cap !== null ? f2(soc * cap / 100) : '–'; badge = soc !== null ? `<i>${Math.round(soc)}%</i>` : ''; }
+        else if (k === 'cop') { val = f2(v.cop); unit = ''; }
+        else {
+          val = f2(v[k]);
+          if (pv[k] >= 0.1) { const dd = Math.round((v[k] - pv[k]) / pv[k] * 100); if (dd) badge = `<i class="${dd > 0 ? 'up' : 'down'}">${dd > 0 ? '▲' : '▼'}${Math.abs(dd)}%</i>`; }
+        }
+        return `<div class="tile" data-k="${k}"><ha-icon icon="${icon}" style="color:${color}"></ha-icon><div class="val"><b>${val}</b>${unit ? `<small>${unit}</small>` : ''}</div><div class="name">${name}${badge}</div></div>`;
+      }).join('')}</div>`).join('');
+      if (body.innerHTML !== html) body.innerHTML = html;
+    }
+  }
+  if (!customElements.get('usage-period-card')) customElements.define('usage-period-card', UsagePeriodCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: 'usage-period-card', name: 'Usage period card', description: 'Energy usage by period with live Today totals.' });
 })();

@@ -9,3 +9,11 @@ It looks for a markdown card in the same stack as the statistics card containing
 window, using Home Assistant's long-term statistics.
 
 To use a different sensor, edit the `EV` constant at the top of `ev-period-tile.js`.
+
+## usage-period-card
+
+`type: custom:usage-period-card` — an energy usage page: period tabs (Today, Yesterday, Week, 7 days, Month,
+Last month, Year), a headline (kWh used, solar/battery/grid share, cost from `input_number.electricity_rate` /
+`input_number.electricity_export_rate`, change vs the previous period) and Came from / Went to / By device tiles.
+Totals come from long-term statistics; for periods running up to now the live sensor states are added on top, so
+Today updates instantly. Source sensors are the `SRC` map in the script.
