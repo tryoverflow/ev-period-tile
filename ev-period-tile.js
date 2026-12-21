@@ -510,8 +510,6 @@
           .val b{font-size:16px}
           .name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;letter-spacing:-.1px}
           .name i{margin-left:3px;font-size:9.5px}
-          .grid{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
-          .grid.now{grid-template-columns:repeat(3,minmax(0,1fr)) !important}
         }
         @media (max-width:600px){
           .zones{gap:6px}
