@@ -785,6 +785,81 @@
   window.customCards = window.customCards || [];
   window.customCards.push({ type: 'live-period-tile', name: 'Live period tile', description: 'Counter growth over today/yesterday/week/month, live.' });
 
+  // ---------------------------------------------------------------------------------------------------------------
+  // room-temp-card: one tile per room, coloured by the room's average temperature, listing every sensor in the room.
+  //   type: custom:room-temp-card   cold: 18   warm: 21   decimals: 1
+  //   rooms: [{ name, icon, sensors: [{ entity, name }] }]
+  // ---------------------------------------------------------------------------------------------------------------
+  class RoomTempCard extends HTMLElement {
+    setConfig(config) {
+      if (!Array.isArray(config.rooms) || !config.rooms.length) throw new Error('rooms is required');
+      this._config = { cold: 18, warm: 21, decimals: 1, ...config };
+      this._sig = null;
+    }
+    getCardSize() { return 2 * Math.ceil(this._config.rooms.length / 3) + 1; }
+    getGridOptions() { return { columns: 'full' }; }
+    set hass(hass) {
+      this._hass = hass;
+      if (!this.shadowRoot) this._build();
+      const sig = this._config.rooms.flatMap(r => r.sensors.map(x => hass.states[x.entity]?.state)).join('|');
+      if (sig !== this._sig) { this._sig = sig; this._render(); }
+    }
+    _build() {
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = `<style>
+        :host{display:block}
+        .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+        .room{--c:158,158,158;border-radius:14px;padding:10px 10px 8px;background:rgba(var(--c),.13);border:1px solid rgba(var(--c),.35);
+          cursor:pointer;min-width:0;display:flex;flex-direction:column;gap:2px;box-sizing:border-box}
+        .top{display:flex;align-items:center;gap:6px;min-width:0}
+        .top ha-icon{--mdc-icon-size:20px;color:rgb(var(--c));flex:none}
+        .avg{font-size:22px;font-weight:600;line-height:26px;color:var(--primary-text-color);white-space:nowrap}
+        .avg small{font-size:12px;font-weight:500;opacity:.7;margin-left:1px}
+        .name{font-size:13px;font-weight:500;color:var(--primary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .sens{margin-top:3px;display:flex;flex-direction:column;gap:1px}
+        .s{display:flex;justify-content:space-between;gap:6px;font-size:11.5px;line-height:16px;color:var(--secondary-text-color);
+          border-radius:6px;padding:0 3px;margin:0 -3px}
+        .s:hover{background:rgba(var(--c),.15)}
+        .s span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+        .s b{font-weight:500;color:var(--primary-text-color);white-space:nowrap}
+        .s.off b{color:var(--disabled-text-color)}
+        @media (max-width:600px){.grid{gap:6px}.room{padding:8px 7px 7px;border-radius:12px}.avg{font-size:19px;line-height:23px}
+          .top ha-icon{--mdc-icon-size:18px}.name{font-size:12px}.s{font-size:10.5px;line-height:15px}}
+      </style><div class="grid"></div>`;
+      root.querySelector('.grid').addEventListener('click', e => {
+        const el = e.target.closest('[data-e]'); if (!el) return;
+        e.stopPropagation();
+        this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: el.dataset.e } }));
+      });
+    }
+    _color(t) {
+      const c = this._config;
+      return t === null ? '158,158,158' : t < c.cold ? '33,150,243' : t <= c.warm ? '76,175,80' : '255,152,0';
+    }
+    _render() {
+      const hass = this._hass, c = this._config, root = this.shadowRoot; if (!root || !hass) return;
+      root.querySelector('.grid').innerHTML = c.rooms.map(r => {
+        const rows = r.sensors.map(x => {
+          const st = hass.states[x.entity], v = parseFloat(st?.state);
+          return { e: x.entity, name: x.name || st?.attributes.friendly_name || x.entity, v: Number.isFinite(v) ? v : null };
+        });
+        const ok = rows.filter(x => x.v !== null);
+        const avg = ok.length ? ok.reduce((a, x) => a + x.v, 0) / ok.length : null;
+        const fmt = v => (Math.round(v * 10) / 10).toFixed(Number.isInteger(v) ? 0 : 1);
+        const list = rows.length > 1 ? `<div class="sens">${rows.map(x =>
+          `<div class="s${x.v === null ? ' off' : ''}" data-e="${esc(x.e)}"><span>${esc(x.name)}</span><b>${x.v === null ? '–' : fmt(x.v) + '°'}</b></div>`).join('')}</div>`
+          : `<div class="sens"><div class="s" data-e="${esc(rows[0].e)}"><span>${esc(rows[0].name)}</span><b></b></div></div>`;
+        return `<div class="room" style="--c:${this._color(avg)}" data-e="${esc(r.sensors[0].entity)}">
+          <div class="top"><ha-icon icon="${esc(r.icon || 'mdi:thermometer')}"></ha-icon>
+          <span class="avg">${avg === null ? '–' : avg.toFixed(c.decimals)}<small>°C</small></span></div>
+          <div class="name">${esc(r.name)}</div>${list}</div>`;
+      }).join('');
+    }
+  }
+  if (!customElements.get('room-temp-card')) customElements.define('room-temp-card', RoomTempCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: 'room-temp-card', name: 'Room temperature card', description: 'Rooms coloured by average temperature, with every sensor listed.' });
+
   window.customCards = window.customCards || [];
   window.customCards.push({ type: 'usage-period-card', name: 'Usage period card', description: 'Energy usage by period with live Today totals.' });
 })();

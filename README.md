@@ -29,3 +29,19 @@ Options: `entity` (required), `period`, `name`, `icon`, `color` (HA colour name 
 `type: custom:heat-pump-card` — Ecodan heat pump page in the same style: live status and Now tiles, hot water and
 zones, a Day/Week/Month/Year picker with date stepper (electricity, heating, hot water, heat made, COP, cost and an
 electricity-vs-heat bar chart; today is live), and health tiles (`health: false` hides them). Entities are the `HP` map in the script.
+
+## room-temp-card
+
+`type: custom:room-temp-card`: one tile per room, 3 per row. Each tile shows the average of the room's sensors, coloured
+blue below `cold` (default 18), green up to `warm` (default 21) and orange above it, and lists every sensor with its reading.
+Offline sensors are left out of the average. Tap a sensor to open its history.
+
+```yaml
+type: custom:room-temp-card
+rooms:
+  - name: Kitchen
+    icon: mdi:countertop
+    sensors:
+      - entity: sensor.kitchen_temperature
+        name: Thermostat
+```
