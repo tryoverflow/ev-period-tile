@@ -817,14 +817,15 @@
         .avg small{font-size:12px;font-weight:500;opacity:.7;margin-left:1px}
         .name{font-size:13px;font-weight:500;color:var(--primary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .sens{margin-top:3px;display:flex;flex-direction:column;gap:1px}
-        .s{display:flex;justify-content:space-between;gap:6px;font-size:11.5px;line-height:16px;color:var(--secondary-text-color);
+        .s{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:11.5px;line-height:16px;color:var(--secondary-text-color);
           border-radius:6px;padding:0 3px;margin:0 -3px}
         .s:hover{background:rgba(var(--c),.15)}
         .s span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-        .s b{font-weight:500;color:var(--primary-text-color);white-space:nowrap}
+        .s b{font-weight:500;color:var(--primary-text-color);white-space:nowrap;font-variant-numeric:tabular-nums;flex:none}
+        .avg{font-variant-numeric:tabular-nums}
         .s.off b{color:var(--disabled-text-color)}
-        @media (max-width:600px){.grid{gap:6px}.room{padding:8px 7px 7px;border-radius:12px}.avg{font-size:19px;line-height:23px}
-          .top ha-icon{--mdc-icon-size:18px}.name{font-size:12px}.s{font-size:10.5px;line-height:15px}}
+        @media (max-width:600px){.grid{gap:6px}.room{padding:8px 6px 7px;border-radius:12px}.avg{font-size:19px;line-height:23px}
+          .top ha-icon{--mdc-icon-size:18px}.name{font-size:12px}.s{font-size:10px;line-height:15px;letter-spacing:-.15px;gap:3px}}
       </style><div class="grid"></div>`;
       root.querySelector('.grid').addEventListener('click', e => {
         const el = e.target.closest('[data-e]'); if (!el) return;
@@ -845,10 +846,8 @@
         });
         const ok = rows.filter(x => x.v !== null);
         const avg = ok.length ? ok.reduce((a, x) => a + x.v, 0) / ok.length : null;
-        const fmt = v => (Math.round(v * 10) / 10).toFixed(Number.isInteger(v) ? 0 : 1);
-        const list = rows.length > 1 ? `<div class="sens">${rows.map(x =>
-          `<div class="s${x.v === null ? ' off' : ''}" data-e="${esc(x.e)}"><span>${esc(x.name)}</span><b>${x.v === null ? '–' : fmt(x.v) + '°'}</b></div>`).join('')}</div>`
-          : `<div class="sens"><div class="s" data-e="${esc(rows[0].e)}"><span>${esc(rows[0].name)}</span><b></b></div></div>`;
+        const list = `<div class="sens">${rows.map(x =>
+          `<div class="s${x.v === null ? ' off' : ''}" data-e="${esc(x.e)}"><span>${esc(x.name)}</span><b>${x.v === null ? '–' : x.v.toFixed(1) + '°'}</b></div>`).join('')}</div>`;
         return `<div class="room" style="--c:${this._color(avg)}" data-e="${esc(r.sensors[0].entity)}">
           <div class="top"><ha-icon icon="${esc(r.icon || 'mdi:thermometer')}"></ha-icon>
           <span class="avg">${avg === null ? '–' : avg.toFixed(c.decimals)}<small>°C</small></span></div>
