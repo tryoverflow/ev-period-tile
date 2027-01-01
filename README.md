@@ -13,10 +13,25 @@ To use a different sensor, edit the `EV` constant at the top of `ev-period-tile.
 ## usage-period-card
 
 `type: custom:usage-period-card` — an energy usage page: period tabs (Today, Yesterday, Week, 7 days, Month,
-Last month, Year), a headline (kWh used, solar/battery/grid share, cost from `input_number.electricity_rate` /
+Last month, Year), a headline (kWh used, solar/battery/grid share, cost from the tariff below and
 `input_number.electricity_export_rate`, change vs the previous period) and Came from / Went to / By device tiles.
 Totals come from long-term statistics; for periods running up to now the live sensor states are added on top, so
 Today updates instantly. Source sensors are the `SRC` map in the script.
+
+**By tariff** splits house use, grid import and grid cost into peak, off-peak and EV boost hours, and shows the average
+grid rate, the share of peak use covered without the grid, and the saving against buying everything at the peak rate. The
+headline cost uses these rates too. Defaults are Electric Ireland Home Electric+ Night Boost (January 2027, including VAT
+and the 5.5% discount). Hours are `[from, to)`; rates are in €/kWh. To change them:
+
+```yaml
+type: custom:usage-period-card
+tariff:
+  peak: [8, 23]
+  ev: [2, 4]
+  peak_rate: 0.3760
+  off_peak_rate: 0.1854
+  ev_rate: 0.1088
+```
 
 ## live-period-tile
 
