@@ -20,8 +20,8 @@ Today updates instantly. Source sensors are the `SRC` map in the script.
 
 Order: headline, chart, Came from, Went to, By device, By tariff, Battery & solar.
 
-**By tariff** splits house use, grid import and grid cost into peak, off-peak and EV boost hours, and shows the average
-grid rate, the share of peak use covered without the grid, and the saving against buying everything at the peak rate. The
+**By tariff** splits house use, grid import and grid cost into peak, off-peak and EV boost hours, and shows
+the share of peak use covered without the grid. The
 headline cost uses these rates too. Defaults are Electric Ireland Home Electric+ Night Boost (January 2027, including VAT
 and the 5.5% discount). Hours are `[from, to)`; rates are in €/kWh. To change them:
 

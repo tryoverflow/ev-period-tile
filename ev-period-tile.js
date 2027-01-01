@@ -178,9 +178,7 @@
       ['p', 'Heat pump', 'mdi:heat-pump', '#E8590C'], ['t', 'Heating', 'mdi:radiator', '#fa5252'],
       ['w', 'Hot water', 'mdi:water-boiler', '#4dabf7'], ['e', 'EV', 'mdi:ev-station', '#0CA678'],
       ['m', 'Washer', 'mdi:washing-machine', '#2cafc6'], ['d', 'Dryer', 'mdi:tumble-dryer', '#8a73cf']]],
-    ['By tariff', [
-      ['avgRate', 'Average grid rate', 'mdi:scale-balance', '#868e96'], ['peakFree', 'Peak without grid', 'mdi:shield-sun', '#e0a500'],
-      ['saved', 'Saved vs peak rate', 'mdi:piggy-bank', '#5bbd6a']]],
+    ['By tariff', []],
     ['Battery & solar', [
       ['batt', 'Battery now', 'mdi:home-battery', '#6c7ee1'], ['g', 'Grid charge', 'mdi:battery-arrow-up', '#b5544c'],
       ['su', 'Solar used', 'mdi:solar-power-variant', '#c99a00']]],
@@ -188,8 +186,8 @@
   // The By tariff table: one row per band; each column is the metric prefix + suffix.
   const BANDS = [['peak', 'Peak', '#d05a52'], ['off', 'Off-peak', '#4a90d9'], ['ev', 'EV boost', '#0CA678']];
   const BAND_COLS = [['Use', 'Usage'], ['Grid', 'From grid'], ['Cost', 'Cost']];
-  const TAP = { ...SRC, batt: SOC, su: SRC.s, peakUse: SRC.h, offUse: SRC.h, evUse: SRC.h, peakFree: SRC.h,
-    peakGrid: SRC.b, offGrid: SRC.b, evGrid: SRC.b, peakCost: SRC.b, offCost: SRC.b, evCost: SRC.b, avgRate: SRC.b, saved: SRC.b };
+  const TAP = { ...SRC, batt: SOC, su: SRC.s, peakUse: SRC.h, offUse: SRC.h, evUse: SRC.h,
+    peakGrid: SRC.b, offGrid: SRC.b, evGrid: SRC.b, peakCost: SRC.b, offCost: SRC.b, evCost: SRC.b };
 
   // Time-of-use tariff: Electric Ireland Home Electric+ Night Boost (Day, Night, Night Boost), €/kWh including VAT and the
   // 5.5% discount, as published January 2027. Hours are local [from, to) and may pass midnight; off-peak is the rest.
@@ -216,10 +214,7 @@
     const { h, b, g } = bands, v = { peakUse: h.peak, offUse: h.off, evUse: h.ev, peakGrid: b.peak, offGrid: b.off, evGrid: b.ev };
     v.peakCost = b.peak * t.peak_rate; v.offCost = b.off * t.off_peak_rate; v.evCost = b.ev * t.ev_rate;
     v.cost = v.peakCost + v.offCost + v.evCost;
-    const bought = b.peak + b.off + b.ev;
-    v.avgRate = bought > 0.05 ? v.cost / bought * 100 : null;
     v.peakFree = h.peak > 0.05 ? (1 - Math.min(Math.max(b.peak - g.peak, 0) / h.peak, 1)) * 100 : null;
-    v.saved = bought * t.peak_rate - v.cost;
     return v;
   };
   const DAY = 86400000;
@@ -381,6 +376,7 @@
         .head .line{display:block}
         @media (max-width:600px){.head .cost{display:block}.head .sep{display:none}}
         .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:10px 6px 2px}
+        .lbl small{font-size:11px;font-weight:400;margin-left:8px}
         table{width:100%;border-collapse:collapse;margin:4px 0 8px;table-layout:fixed;color:var(--primary-text-color)}
         th{font-size:11px;font-weight:500;color:var(--secondary-text-color);text-align:right;padding:2px 8px 4px}
         td{text-align:right;padding:6px 8px;border-top:1px solid var(--divider-color);font-size:12px;white-space:nowrap;cursor:pointer}
@@ -478,13 +474,11 @@ const hours = { peak: hh(tariff.peak), off: 'other hours', ev: hh(tariff.ev) };
       const table = `<table><tr><th></th>${BAND_COLS.map(c => `<th>${c[1]}</th>`).join('')}</tr>${BANDS.map(([b, name, color]) =>
         `<tr><td><i style="background:${color}"></i>${name}<small>${hours[b]}</small></td>${BAND_COLS.map(([c]) =>
           `<td data-k="${b}${c}">${c === 'Cost' ? `<b>€${f2(v[b + c])}</b>` : `<b>${f2(v[b + c])}</b><small>kWh</small>`}</td>`).join('')}</tr>`).join('')}</table>`;
-      const html = SECTIONS.map(([label, tiles]) => `<div class="lbl">${label}</div>${label === 'By tariff' ? table : ''}<div class="grid">${tiles.map(([k, name, icon, color]) => {
+      const html = SECTIONS.map(([label, tiles]) => `<div class="lbl">${label}${label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : ''}</div>${label === 'By tariff' ? table : ''}<div class="grid">${tiles.map(([k, name, icon, color]) => {
         let val, unit = 'kWh', badge = '';
         if (k === 'batt') { val = soc !== null && cap !== null ? f2(soc * cap / 100) : '–'; badge = soc !== null ? `<i>${Math.round(soc)}%</i>` : ''; }
-        else if (k === 'avgRate') { val = v[k] === null ? '–' : v[k].toFixed(1); unit = 'c/kWh'; }
-        else if (k === 'peakFree') { val = v[k] === null ? '–' : `${Math.round(v[k])}%`; unit = ''; }
         else {
-          if (k === 'saved') { val = `€${f2(v[k])}`; unit = ''; } else val = f2(v[k]);
+          val = f2(v[k]);
           if (pv[k] >= 0.1) { const dd = Math.round((v[k] - pv[k]) / pv[k] * 100); if (dd) badge = `<i class="${dd > 0 ? 'up' : 'down'}">${dd > 0 ? '▲' : '▼'}${Math.abs(dd)}%</i>`; }
         }
         return `<div class="tile" data-k="${k}"><ha-icon icon="${icon}" style="color:${color}"></ha-icon><div class="val"><b>${val}</b>${unit ? `<small>${unit}</small>` : ''}</div><div class="name">${name}${badge}</div></div>`;
