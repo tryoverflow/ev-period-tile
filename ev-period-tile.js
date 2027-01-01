@@ -387,26 +387,17 @@
         @media (max-width:800px){.body{grid-template-columns:minmax(0,1fr)}.tall{grid-row:auto}}
         .lbl{font-size:15px;font-weight:700;color:var(--primary-text-color);padding:14px 4px 8px}
         .lbl small{font-size:12px;font-weight:400;margin-left:8px;color:var(--secondary-text-color)}
-        .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-        .tile{border-radius:16px;padding:10px 11px 9px;cursor:pointer;min-width:0;background:var(--secondary-background-color);background:color-mix(in srgb,var(--c) 11%,transparent)}
-        .tile:hover,.dev:hover{filter:brightness(.97)}
-        .top{display:flex;align-items:center;justify-content:space-between;height:30px}
-        .ico{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;background:var(--c);--mdc-icon-size:18px}
-        .val{white-space:nowrap;margin-top:7px;color:var(--primary-text-color)}
-        .val b{font-size:20px;font-weight:700;letter-spacing:-.3px}
-        .val small{font-size:12px;color:var(--secondary-text-color);margin-left:3px}
-        .name{font-size:12.5px;font-weight:500;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 9px}
+        .tile{display:grid;grid-template-columns:26px 1fr;grid-template-areas:'icon value' '. name';align-items:center;column-gap:7px;padding:4px 8px;border-radius:10px;cursor:pointer;min-width:0}
+        .tile:hover{background:var(--secondary-background-color)}
+        .tile ha-icon{grid-area:icon;color:var(--c);--mdc-icon-size:21px;width:26px;height:26px;display:flex;align-items:center;justify-content:center}
+        .val{grid-area:value;display:flex;align-items:baseline;min-width:0}
+        .val b{font-size:17px;font-weight:700;color:var(--primary-text-color);line-height:1;white-space:nowrap}
+        .val small{font-size:11px;color:var(--secondary-text-color);margin-left:3px}
+        .name{grid-area:name;font-size:10.5px;font-weight:500;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .name .chg{font-size:10px;margin-left:4px}
         .chg{font-style:normal;font-size:11px;font-weight:700;white-space:nowrap;color:var(--secondary-text-color)}
         .chg.bad{color:#d05a52}.chg.good{color:#2e9e5b}
-        .dev{display:grid;grid-template-columns:30px 1fr auto;grid-template-areas:'i n v' 'i b b';column-gap:11px;row-gap:5px;align-items:center;padding:7px 4px;cursor:pointer}
-        .dev.part{padding-left:28px}
-        .dev .ico{grid-area:i}.dev.part .ico{width:26px;height:26px;--mdc-icon-size:15px}
-        .dev .n{grid-area:n;font-size:14px;font-weight:500;color:var(--primary-text-color)}
-        .dev .n .chg{margin-left:7px}
-        .dev .v{grid-area:v;font-size:13px;color:var(--secondary-text-color);white-space:nowrap}
-        .dev .v b{font-size:16px;font-weight:700;color:var(--primary-text-color)}
-        .bar{grid-area:b;height:7px;border-radius:4px;overflow:hidden;background:var(--divider-color);background:color-mix(in srgb,var(--c) 16%,transparent)}
-        .bar span{display:block;height:100%;border-radius:4px;background:var(--c)}
         table{width:100%;border-collapse:separate;border-spacing:0 6px;margin:-6px 0 0;table-layout:fixed;color:var(--primary-text-color)}
         th{font-size:12px;font-weight:500;color:var(--secondary-text-color);text-align:right;padding:0 10px}
         td{text-align:right;padding:10px;font-size:12px;white-space:nowrap;cursor:pointer;background:var(--secondary-background-color);background:color-mix(in srgb,var(--c) 11%,transparent)}
@@ -415,7 +406,9 @@
         td b{font-size:17px;font-weight:700}
         td small{font-size:11px;color:var(--secondary-text-color);margin-left:3px}
         td:first-child small{display:block;font-weight:400;margin:0}
-        @media (max-width:600px){.hero .big{font-size:27px}td{padding:9px 6px}th{padding:0 6px}td b{font-size:16px}.tile{padding:9px 9px 8px}}
+        @media (max-width:600px){.hero .big{font-size:27px}td{padding:9px 6px}th{padding:0 6px}td b{font-size:16px}
+          .grid{gap:4px 3px}.tile{padding:4px 1px;column-gap:4px;grid-template-columns:22px 1fr}.tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
+          .val b{font-size:16px}.name{font-size:10px;letter-spacing:-.2px}.name .chg{font-size:9.5px;margin-left:2px}}
         ${CHART_CSS}
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
         <div class="step"><button class="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="date"><b></b><span></span></div>
@@ -471,13 +464,14 @@
       const v = metrics(hass, data.cur, data.live), pv = metrics(hass, data.prev, false);
       const tariff = this._tariff;
       Object.assign(v, tariffMetrics(bandTotals(data.hours, tariff, zone, win.cur[0], data.live ? { ...v } : null), tariff));
+      const f2 = x => x === null || x === undefined ? '–' : x.toFixed(2);
       const f1 = x => x === null || x === undefined ? '–' : x.toFixed(1), eur = x => `€${x.toFixed(2)}`;
       // Change badge. More solar, battery use or export is good; more use or buying is not; battery charging is neither.
       const change = k => {
         if (!(pv[k] >= 0.1)) return '';
         const d = Math.round((v[k] - pv[k]) / pv[k] * 100); if (!d) return '';
         const tone = k === 'i' || k === 'g' ? '' : ['s', 'o', 'x', 'su'].includes(k) === d > 0 ? 'good' : 'bad';
-        return `<i class="chg ${tone}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}%</i>`;
+        return `<i class="chg ${tone}">${d > 0 ? '▲' : '▼'}${Math.abs(d)}%</i>`;
       };
       // Headline: energy used and its cost, and where the house's energy came from.
       let h = '';
@@ -498,19 +492,15 @@ const hours = { peak: hh(tariff.peak), off: 'other hours', ev: hh(tariff.ev) };
       const table = `<table><tr><th></th>${BAND_COLS.map(c => `<th>${c[1]}</th>`).join('')}</tr>${BANDS.map(([b, name, color]) =>
         `<tr style="--c:${color}"><td>${name}<small>${hours[b]}</small></td>${BAND_COLS.map(([c]) =>
           `<td data-k="${b}${c}">${c === 'Cost' ? `<b>${eur(v[b + c])}</b>` : `<b>${f1(v[b + c])}</b><small>kWh</small>`}</td>`).join('')}</tr>`).join('')}</table>`;
-      const ico = icon => `<span class="ico"><ha-icon icon="${icon}"></ha-icon></span>`;
       const tile = ([k, name, icon, color]) => {
-        const batt = k === 'batt', val = batt ? (soc !== null && cap !== null ? f1(soc * cap / 100) : '–') : f1(v[k]);
+        const batt = k === 'batt', val = batt ? (soc !== null && cap !== null ? f2(soc * cap / 100) : '–') : f2(v[k]);
         const badge = batt ? (soc !== null ? `<i class="chg">${Math.round(soc)}%</i>` : '') : change(k);
-        return `<div class="tile" data-k="${k}" style="--c:${color}"><div class="top">${ico(icon)}${badge}</div><div class="val"><b>${val}</b><small>kWh</small></div><div class="name">${name}</div></div>`;
+        return `<div class="tile" data-k="${k}" style="--c:${color}"><ha-icon icon="${icon}"></ha-icon><div class="val"><b>${val}</b><small>kWh</small></div><div class="name">${name}${badge}</div></div>`;
       };
-      // Devices: the bar is the share of the house's use; heating and hot water are parts of the heat pump.
-      const device = ([k, name, icon, color]) => `<div class="dev${k === 't' || k === 'w' ? ' part' : ''}" data-k="${k}" style="--c:${color}">${ico(icon)}<div class="n">${name}${change(k)}</div>`
-        + `<div class="v"><b>${f1(v[k])}</b> kWh</div><div class="bar"><span style="width:${v.h > 0 ? Math.min(v[k] / v.h * 100, 100).toFixed(1) : 0}%"></span></div></div>`;
       const html = SECTIONS.map(([label, tiles]) => {
-        const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : label === 'By device' ? '<small>share of house use</small>' : '';
-        const inner = label === 'By tariff' ? table : label === 'By device' ? tiles.map(device).join('') : `<div class="grid">${tiles.map(tile).join('')}</div>`;
-        return `<section${label === 'By device' ? ' class="tall"' : ''}><div class="lbl">${label}${note}</div>${inner}</section>`;
+        const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : '';
+        const inner = label === 'By tariff' ? table : `<div class="grid">${tiles.map(tile).join('')}</div>`;
+        return `<section${label === 'By tariff' ? ' class="tall"' : ''}><div class="lbl">${label}${note}</div>${inner}</section>`;
       }).join('');
       if (body.innerHTML !== html) body.innerHTML = html;
       // Chart: the house's use per slot, split by where it came from (as in the headline).
