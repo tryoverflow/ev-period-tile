@@ -315,7 +315,8 @@
   const slotAxis = (range, zone, win) => {
     const cs = win.cur[0], start = cs.getTime(), end = win.end.getTime();
     const slots = range === 'day' ? Math.round((end - start) / 3600000) : range === 'year' ? 12 : Math.round((end - start) / DAY);
-    const at = t => range === 'day' ? Math.floor((t - start) / 3600000) : range === 'year' ? parts(new Date(t), zone).m : Math.floor((t - start + 3600000 * 3) / DAY);
+    const midnight = t => { const q = parts(new Date(t), zone); return zoneDate(zone, q.y, q.m, q.d).getTime(); };
+    const at = t => range === 'day' ? Math.floor((t - start) / 3600000) : range === 'year' ? parts(new Date(t), zone).m : Math.round((midnight(t) - start) / DAY);
     const time = i => range === 'day' ? new Date(start + i * 3600000) : range === 'year' ? zoneDate(zone, parts(cs, zone).y, i, 1) : new Date(start + i * DAY + 3600000 * 3);
     const label = i => {
       const d = time(i);
@@ -456,7 +457,7 @@
           .tile .val b{font-size:16px}.tile .name{font-size:11.5px}.tile .name .chg{font-size:10.5px;margin-left:5px}}
         @media (max-width:600px){.box .name .chg{display:block;margin:2px 0 0}}
         @media (max-width:390px){.tile{grid-template-columns:18px 1fr}.tile ha-icon{--mdc-icon-size:17px;width:18px}.tile .val b{font-size:15px}.tile .val small{font-size:10px;margin-left:2px}
-          .box{padding:9px 8px 8px 9px}.box .name{font-size:11px}
+          td b{font-size:15px}th:first-child{width:29%}.box{padding:9px 8px 8px 9px}.box .name{font-size:11px}
           .tile .name{font-size:10.5px}.tile .name .chg{font-size:10px;margin-left:4px}.hero>div{padding:11px 12px}.hero .sub{font-size:11px;letter-spacing:-.1px}}
         ${CHART_CSS}
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
