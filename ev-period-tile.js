@@ -398,6 +398,22 @@
         .name .chg{font-size:10px;margin-left:4px}
         .chg{font-style:normal;font-size:11px;font-weight:700;white-space:nowrap;color:var(--secondary-text-color)}
         .chg.bad{color:#d05a52}.chg.good{color:#2e9e5b}
+        .ico{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;background:var(--c);--mdc-icon-size:18px}
+        .box{border-radius:16px;padding:10px 11px 9px;cursor:pointer;min-width:0;background:var(--secondary-background-color);background:color-mix(in srgb,var(--c) 11%,transparent)}
+        .box:hover,.dev:hover{filter:brightness(.97)}
+        .box .top{display:flex;align-items:center;justify-content:space-between;height:30px}
+        .box .val{margin-top:9px}.box .val b{font-size:20px;letter-spacing:-.3px}.box .val small{font-size:12px}
+        .box .name{font-size:12.5px;letter-spacing:0;margin-top:3px}
+        .boxes{gap:8px}
+        .dev{display:grid;grid-template-columns:30px 1fr auto;grid-template-areas:'i n v' 'i b b';column-gap:11px;row-gap:5px;align-items:center;padding:7px 4px;cursor:pointer}
+        .dev.part{padding-left:28px}
+        .dev .ico{grid-area:i}.dev.part .ico{width:26px;height:26px;--mdc-icon-size:15px}
+        .dev .n{grid-area:n;font-size:14px;font-weight:500;color:var(--primary-text-color)}
+        .dev .n .chg{margin-left:7px}
+        .dev .v{grid-area:v;font-size:13px;color:var(--secondary-text-color);white-space:nowrap}
+        .dev .v b{font-size:16px;font-weight:700;color:var(--primary-text-color)}
+        .bar{grid-area:b;height:7px;border-radius:4px;overflow:hidden;background:var(--divider-color);background:color-mix(in srgb,var(--c) 16%,transparent)}
+        .bar span{display:block;height:100%;border-radius:4px;background:var(--c)}
         table{width:100%;border-collapse:separate;border-spacing:0 6px;margin:-6px 0 0;table-layout:fixed;color:var(--primary-text-color)}
         th{font-size:12px;font-weight:500;color:var(--secondary-text-color);text-align:right;padding:0 10px}
         td{text-align:right;padding:10px;font-size:12px;white-space:nowrap;cursor:pointer;background:var(--secondary-background-color);background:color-mix(in srgb,var(--c) 11%,transparent)}
@@ -407,8 +423,8 @@
         td small{font-size:11px;color:var(--secondary-text-color);margin-left:3px}
         td:first-child small{display:block;font-weight:400;margin:0}
         @media (max-width:600px){.hero .big{font-size:27px}td{padding:9px 6px}th{padding:0 6px}td b{font-size:16px}
-          .grid{gap:4px 3px}.tile{padding:4px 1px;column-gap:4px;grid-template-columns:22px 1fr}.tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
-          .val b{font-size:16px}.name{font-size:10px;letter-spacing:-.2px}.name .chg{font-size:9.5px;margin-left:2px}}
+          .grid:not(.boxes){gap:4px 3px}.tile{padding:4px 1px;column-gap:4px;grid-template-columns:22px 1fr}.tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
+          .tile .val b{font-size:16px}.tile .name{font-size:10px;letter-spacing:-.2px}.tile .name .chg{font-size:9.5px;margin-left:2px}}
         ${CHART_CSS}
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
         <div class="step"><button class="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="date"><b></b><span></span></div>
@@ -492,15 +508,21 @@ const hours = { peak: hh(tariff.peak), off: 'other hours', ev: hh(tariff.ev) };
       const table = `<table><tr><th></th>${BAND_COLS.map(c => `<th>${c[1]}</th>`).join('')}</tr>${BANDS.map(([b, name, color]) =>
         `<tr style="--c:${color}"><td>${name}<small>${hours[b]}</small></td>${BAND_COLS.map(([c]) =>
           `<td data-k="${b}${c}">${c === 'Cost' ? `<b>${eur(v[b + c])}</b>` : `<b>${f1(v[b + c])}</b><small>kWh</small>`}</td>`).join('')}</tr>`).join('')}</table>`;
-      const tile = ([k, name, icon, color]) => {
-        const batt = k === 'batt', val = batt ? (soc !== null && cap !== null ? f2(soc * cap / 100) : '–') : f2(v[k]);
+      const ico = icon => `<span class="ico"><ha-icon icon="${icon}"></ha-icon></span>`;
+      // Devices: the bar is the share of the house's use; heating and hot water are parts of the heat pump.
+      const device = ([k, name, icon, color]) => `<div class="dev${k === 't' || k === 'w' ? ' part' : ''}" data-k="${k}" style="--c:${color}">${ico(icon)}<div class="n">${name}${change(k)}</div>`
+        + `<div class="v"><b>${f1(v[k])}</b> kWh</div><div class="bar"><span style="width:${v.h > 0 ? Math.min(v[k] / v.h * 100, 100).toFixed(1) : 0}%"></span></div></div>`;
+      const tile = boxed => ([k, name, icon, color]) => {
+        const fx = boxed ? f1 : f2, batt = k === 'batt', val = batt ? (soc !== null && cap !== null ? fx(soc * cap / 100) : '–') : fx(v[k]);
         const badge = batt ? (soc !== null ? `<i class="chg">${Math.round(soc)}%</i>` : '') : change(k);
+        if (boxed) return `<div class="box" data-k="${k}" style="--c:${color}"><div class="top">${ico(icon)}${badge}</div><div class="val"><b>${val}</b><small>kWh</small></div><div class="name">${name}</div></div>`;
         return `<div class="tile" data-k="${k}" style="--c:${color}"><ha-icon icon="${icon}"></ha-icon><div class="val"><b>${val}</b><small>kWh</small></div><div class="name">${name}${badge}</div></div>`;
       };
       const html = SECTIONS.map(([label, tiles]) => {
-        const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : '';
-        const inner = label === 'By tariff' ? table : `<div class="grid">${tiles.map(tile).join('')}</div>`;
-        return `<section${label === 'By tariff' ? ' class="tall"' : ''}><div class="lbl">${label}${note}</div>${inner}</section>`;
+        const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : label === 'By device' ? '<small>share of house use</small>' : '';
+        const boxed = label === 'Battery & solar'; // Came from and Went to keep the plain tiles
+        const inner = label === 'By tariff' ? table : label === 'By device' ? tiles.map(device).join('') : `<div class="grid${boxed ? ' boxes' : ''}">${tiles.map(tile(boxed)).join('')}</div>`;
+        return `<section${label === 'By device' ? ' class="tall"' : ''}><div class="lbl">${label}${note}</div>${inner}</section>`;
       }).join('');
       if (body.innerHTML !== html) body.innerHTML = html;
       // Chart: the house's use per slot, split by where it came from (as in the headline).
