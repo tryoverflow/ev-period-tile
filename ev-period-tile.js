@@ -180,7 +180,7 @@
       ['m', 'Washer', 'mdi:washing-machine', '#2cafc6'], ['d', 'Dryer', 'mdi:tumble-dryer', '#8a73cf']]],
     ['By tariff', []],
     ['Battery & solar', [
-      ['batt', 'Battery now', 'mdi:home-battery', '#6c7ee1'], ['g', 'Grid charge', 'mdi:battery-arrow-up', '#b5544c'],
+      ['batt', 'Battery', 'mdi:home-battery', '#6c7ee1'], ['g', 'Grid charge', 'mdi:battery-arrow-up', '#b5544c'],
       ['su', 'Solar used', 'mdi:solar-power-variant', '#c99a00']]],
   ];
   // The By tariff table: one row per band; each column is the metric prefix + suffix.
@@ -398,11 +398,12 @@
         .name{grid-area:name;font-size:12px;font-weight:500;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .name .chg{font-size:11px;margin-left:4px}
         .chg{font-style:normal;font-size:11px;font-weight:700;white-space:nowrap;color:var(--secondary-text-color)}
+        .chg.inc::before,.chg.dec::before{content:'';display:inline-block;border:.32em solid transparent;border-top-width:0;border-bottom:.5em solid currentColor;margin-right:.22em;vertical-align:.1em}
+        .chg.dec::before{border-bottom-width:0;border-top:.5em solid currentColor}
         .chg.bad{color:#d05a52}.chg.good{color:#2e9e5b}
         .ico{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--c);background:color-mix(in srgb,var(--c) 17%,transparent);--mdc-icon-size:19px}
         .box{border-radius:16px;padding:10px 11px 9px;cursor:pointer;min-width:0;background:var(--secondary-background-color);background:color-mix(in srgb,var(--secondary-background-color) 45%,transparent)}
         .box:hover,.dev:hover{filter:brightness(.97)}
-        .box .top{display:flex;align-items:center;justify-content:space-between;height:30px}
         .box .val{margin-top:9px}.box .val b{font-size:20px;letter-spacing:-.3px}.box .val small{font-size:12px}
         .box .name{font-size:12.5px;letter-spacing:0;margin-top:3px}
         .boxes{gap:8px}
@@ -433,7 +434,9 @@
         @media (max-width:600px){.hero .big{font-size:27px}td{padding:9px 1px}th{padding:2px 1px 7px}td b{font-size:16px}.panel{padding:11px 10px}
           .grid:not(.boxes){gap:4px 3px}.tile{padding:4px 1px;column-gap:4px;grid-template-columns:22px 1fr}.tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
           .tile .val b{font-size:16px}.tile .name{font-size:11.5px}.tile .name .chg{font-size:10.5px;margin-left:3px}}
+        @media (max-width:600px){.box .name .chg{display:block;margin:2px 0 0}}
         @media (max-width:390px){.tile{grid-template-columns:18px 1fr}.tile ha-icon{--mdc-icon-size:17px;width:18px}.tile .val b{font-size:15px}.tile .val small{font-size:10px;margin-left:2px}
+          .box{padding:9px 8px 8px 9px}.box .name{font-size:11px}
           .tile .name{font-size:10.5px}.tile .name .chg{font-size:10px;margin-left:2px}.hero>div{padding:11px 12px}.hero .sub{font-size:11px;letter-spacing:-.1px}}
         ${CHART_CSS}
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
@@ -497,7 +500,7 @@
         if (!(pv[k] >= 0.1)) return '';
         const d = Math.round((v[k] - pv[k]) / pv[k] * 100); if (!d) return '';
         const tone = k === 'i' || k === 'g' ? '' : ['s', 'o', 'x', 'su'].includes(k) === d > 0 ? 'good' : 'bad';
-        return `<i class="chg ${tone}">${d > 0 ? '▲' : '▼'}${Math.abs(d)}%</i>`;
+        return `<i class="chg ${d > 0 ? 'inc' : 'dec'} ${tone}">${Math.abs(d)}%</i>`;
       };
       // Headline: energy used and its cost, and where the house's energy came from.
       let h = '';
@@ -525,7 +528,7 @@ const hours = { peak: hh(tariff.peak), off: 'other hours', ev: hh(tariff.ev) };
       const tile = boxed => ([k, name, icon, color]) => {
         const fx = boxed ? f1 : f2, batt = k === 'batt', val = batt ? (soc !== null && cap !== null ? fx(soc * cap / 100) : '–') : fx(v[k]);
         const badge = batt ? (soc !== null ? `<i class="chg">${Math.round(soc)}%</i>` : '') : change(k);
-        if (boxed) return `<div class="box" data-k="${k}" style="--c:${color}"><div class="top">${ico(icon)}${badge}</div><div class="val"><b>${val}</b><small>kWh</small></div><div class="name">${name}</div></div>`;
+        if (boxed) return `<div class="box" data-k="${k}" style="--c:${color}">${ico(icon)}<div class="val"><b>${val}</b><small>kWh</small></div><div class="name">${name}${badge}</div></div>`;
         return `<div class="tile" data-k="${k}" style="--c:${color}"><ha-icon icon="${icon}"></ha-icon><div class="val"><b>${val}</b><small>kWh</small></div><div class="name">${name}${badge}</div></div>`;
       };
       const html = SECTIONS.map(([label, tiles]) => {
