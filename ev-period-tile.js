@@ -158,7 +158,7 @@
     p: 'sensor.ecodan_ashp_heat_pump_electricity_in', t: 'sensor.ecodan_ashp_heat_pump_heating_electricity',
     w: 'sensor.ecodan_ashp_heat_pump_hot_water_electricity', e: 'sensor.zappi_23970618_myenergi_zappi_23970618_energy_used_today',
     m: 'sensor.samsung_washer_da_wm_tp1_21_common_energy', d: 'sensor.samsung_dryer_da_wm_tp1_21_common_energy',
-    g: 'sensor.battery_charged_from_grid_today', q: 'sensor.ecodan_ashp_heat_pump_heat_out',
+    g: 'sensor.battery_charged_from_grid_today',
   };
   // Older counters whose history continues in the newer ones: their changes are added in.
   const LEGACY = { m: 'sensor.laundry_room_washer_energy', d: 'sensor.laundry_room_dryer_energy' };
@@ -185,11 +185,9 @@
     ['By device', [
       ['p', 'Heat pump', 'mdi:heat-pump', '#E8590C'], ['t', 'Heating', 'mdi:radiator', '#fa5252'],
       ['w', 'Hot water', 'mdi:water-boiler', '#4dabf7'], ['e', 'EV', 'mdi:ev-station', '#0CA678'],
-      ['m', 'Washer', 'mdi:washing-machine', '#2cafc6'], ['d', 'Dryer', 'mdi:tumble-dryer', '#8a73cf'],
-      ['other', 'Other', 'mdi:dots-horizontal-circle-outline', '#868e96'], ['q', 'Heat made', 'mdi:heat-wave', '#f08c00'],
-      ['cop', 'Heat pump COP', 'mdi:gauge', '#12b886']]],
+      ['m', 'Washer', 'mdi:washing-machine', '#2cafc6'], ['d', 'Dryer', 'mdi:tumble-dryer', '#8a73cf']]],
   ];
-  const TAP = { ...SRC, batt: SOC, su: SRC.s, other: SRC.h, cop: SRC.q, peakUse: SRC.h, offUse: SRC.h, evUse: SRC.h, peakFree: SRC.h,
+  const TAP = { ...SRC, batt: SOC, su: SRC.s, peakUse: SRC.h, offUse: SRC.h, evUse: SRC.h, peakFree: SRC.h,
     peakGrid: SRC.b, offGrid: SRC.b, evGrid: SRC.b, peakCost: SRC.b, offCost: SRC.b, evCost: SRC.b, avgRate: SRC.b, saved: SRC.b };
 
   // Time-of-use tariff: Electric Ireland Home Electric+ Night Boost (Day, Night, Night Boost), €/kWh including VAT and the
@@ -276,8 +274,6 @@
     const tw = v.t + v.w;
     if (tw > 0) { v.t = v.t * v.p / tw; v.w = v.w * v.p / tw; }
     v.su = Math.max(v.s - v.x, 0);
-    v.other = Math.max(v.h - v.p - v.e - v.m - v.d, 0);
-    v.cop = v.p > 0.05 ? v.q / v.p : null;
     return v;
   };
 
@@ -474,7 +470,6 @@
       const html = SECTIONS.map(([label, tiles]) => `<div class="lbl">${label}${label === 'By tariff' ? `<small>${tariffText}</small>` : ''}</div><div class="grid">${tiles.map(([k, name, icon, color]) => {
         let val, unit = 'kWh', badge = '';
         if (k === 'batt') { val = soc !== null && cap !== null ? f2(soc * cap / 100) : '–'; badge = soc !== null ? `<i>${Math.round(soc)}%</i>` : ''; }
-        else if (k === 'cop') { val = f2(v.cop); unit = ''; }
         else if (k === 'avgRate') { val = v[k] === null ? '–' : v[k].toFixed(1); unit = 'c/kWh'; }
         else if (k === 'peakFree') { val = v[k] === null ? '–' : `${Math.round(v[k])}%`; unit = ''; }
         else {
@@ -517,7 +512,7 @@
     bridge: 'sensor.ecodan_ashp_bridge_status',
     room1: 'climate.bedroom_bedroom', room2: 'climate.kitchen_kitchen',
   };
-  const HP_SRC = { p: SRC.p, t: SRC.t, w: SRC.w, q: SRC.q };
+  const HP_SRC = { p: SRC.p, t: SRC.t, w: SRC.w, q: 'sensor.ecodan_ashp_heat_pump_heat_out' };
   const HP_BUCKET = { day: 'hour', week: 'day', month: 'day', year: 'month' };
 
   class HeatPumpCard extends HTMLElement {
