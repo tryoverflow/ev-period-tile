@@ -163,7 +163,6 @@
   // Older counters whose history continues in the newer ones: their changes are added in.
   const LEGACY = { m: 'sensor.laundry_room_washer_energy', d: 'sensor.laundry_room_dryer_energy' };
   const RATE = 'input_number.electricity_rate', EXPORT_RATE = 'input_number.electricity_export_rate';
-  const SOC = 'sensor.sigen_plant_battery_state_of_charge', CAPACITY = 'sensor.sigen_plant_rated_energy_capacity';
   const RANGES = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']];
   const VS = { day: ['same time yesterday', 'the day before'], week: ['same point last week', 'the week before'],
     month: ['same point last month', 'the month before'], year: ['same point last year', 'the year before'] };
@@ -179,14 +178,11 @@
       ['w', 'Hot water', 'mdi:water-boiler', '#4dabf7'], ['e', 'EV', 'mdi:ev-station', '#0CA678'],
       ['m', 'Washer', 'mdi:washing-machine', '#2cafc6'], ['d', 'Dryer', 'mdi:tumble-dryer', '#8a73cf']]],
     ['By tariff', []],
-    ['Battery & solar', [
-      ['batt', 'Battery now', 'mdi:home-battery', '#6c7ee1'], ['g', 'Grid charge', 'mdi:battery-arrow-up', '#b5544c'],
-      ['su', 'Solar used', 'mdi:solar-power-variant', '#c99a00']]],
   ];
   // The By tariff table: one row per band; each column is the metric prefix + suffix.
   const BANDS = [['peak', 'Peak', '#d05a52'], ['off', 'Off-peak', '#4a90d9'], ['ev', 'EV boost', '#0CA678']];
   const BAND_COLS = [['Use', 'Usage'], ['Grid', 'From grid'], ['Cost', 'Cost']];
-  const TAP = { ...SRC, batt: SOC, su: SRC.s, peakUse: SRC.h, offUse: SRC.h, evUse: SRC.h,
+  const TAP = { ...SRC, peakUse: SRC.h, offUse: SRC.h, evUse: SRC.h,
     peakGrid: SRC.b, offGrid: SRC.b, evGrid: SRC.b, peakCost: SRC.b, offCost: SRC.b, evCost: SRC.b };
 
   // Time-of-use tariff: Electric Ireland Home Electric+ Night Boost (Day, Night, Night Boost), €/kWh including VAT and the
@@ -288,7 +284,6 @@
     // Heating and hot water are metered separately; scale them to the heat pump's total.
     const tw = v.t + v.w;
     if (tw > 0) { v.t = v.t * v.p / tw; v.w = v.w * v.p / tw; }
-    v.su = Math.max(v.s - v.x, 0);
     return v;
   };
 
@@ -405,8 +400,7 @@
         .key b{color:var(--primary-text-color);font-size:14px}
         .key i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
         .body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;align-items:stretch}
-        .tall{grid-row:span 2}
-        @media (max-width:800px){.body{grid-template-columns:minmax(0,1fr)}.tall{grid-row:auto}}
+        @media (max-width:800px){.body{grid-template-columns:minmax(0,1fr)}}
         .lbl{font-size:15px;font-weight:700;color:var(--primary-text-color);padding:14px 4px 8px}
         .lbl small{font-size:12px;font-weight:400;margin-left:8px;color:var(--secondary-text-color)}
         .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 9px}
@@ -423,11 +417,7 @@
         .chg.dec::before{border-bottom-width:0;border-top:.5em solid currentColor}
         .chg.bad{color:#d05a52}.chg.good{color:#2e9e5b}
         .ico{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--c);background:color-mix(in srgb,var(--c) 17%,transparent);--mdc-icon-size:19px}
-        .box{border-radius:16px;padding:10px 11px 9px;cursor:pointer;min-width:0;background:var(--secondary-background-color);background:color-mix(in srgb,var(--secondary-background-color) 45%,transparent)}
-        .box:hover,.dev:hover{filter:brightness(.97)}
-        .box .val{margin-top:9px}.box .val b{font-size:20px;letter-spacing:-.3px}.box .val small{font-size:12px}
-        .box .name{font-size:12.5px;letter-spacing:0;margin-top:3px}
-        .boxes{gap:8px}
+        .dev:hover{filter:brightness(.97)}
         .dev{display:grid;grid-template-columns:30px 1fr auto;grid-template-areas:'i n v' 'i b b';column-gap:11px;row-gap:5px;align-items:center;padding:7px 2px;cursor:pointer}
         .dev.part{padding-left:28px}
         .dev .ico{grid-area:i}.dev.part .ico{width:26px;height:26px;--mdc-icon-size:15px}
@@ -447,17 +437,15 @@
         td small{font-size:11px;color:var(--secondary-text-color);margin-left:3px}
         td:first-child small{display:block;font-weight:400;margin:1px 0 0 17px}
         .panel{border-radius:18px;padding:12px;flex:1;background:var(--secondary-background-color);background:color-mix(in srgb,var(--secondary-background-color) 45%,transparent)}
-        .tall .panel{display:flex;flex-direction:column;justify-content:space-between}
         section{display:flex;flex-direction:column;min-width:0}
         .chart{display:flex;flex-direction:column-reverse;margin:14px 4px 0}
         .chart .legend{justify-content:flex-end;margin:0 0 2px}
         .chart .plot{gap:0}
         @media (max-width:600px){.hero .big{font-size:27px}td{padding:9px 1px}th{padding:2px 1px 7px}td b{font-size:16px}.panel{padding:11px 10px}
-          .grid:not(.boxes){gap:4px 3px}.tile{padding:4px 1px;column-gap:4px;grid-template-columns:22px 1fr}.tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
+          .grid{gap:4px 3px}.tile{padding:4px 1px;column-gap:4px;grid-template-columns:22px 1fr}.tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
           .tile .val b{font-size:16px}.tile .name{font-size:11.5px}.tile .name .chg{font-size:10.5px;margin-left:5px}}
-        @media (max-width:600px){.box .name .chg{display:block;margin:2px 0 0}}
         @media (max-width:390px){.tile{grid-template-columns:18px 1fr}.tile ha-icon{--mdc-icon-size:17px;width:18px}.tile .val b{font-size:15px}.tile .val small{font-size:10px;margin-left:2px}
-          td b{font-size:15px}th:first-child{width:29%}.box{padding:9px 8px 8px 9px}.box .name{font-size:11px}
+          td b{font-size:15px}th:first-child{width:29%}
           .tile .name{font-size:10.5px}.tile .name .chg{font-size:10px;margin-left:4px}.hero>div{padding:11px 12px}.hero .sub{font-size:11px;letter-spacing:-.1px}}
         ${CHART_CSS}
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
@@ -520,7 +508,7 @@
       const change = k => {
         if (!(pv[k] >= 0.1)) return '';
         const d = Math.round((v[k] - pv[k]) / pv[k] * 100); if (!d) return '';
-        const tone = k === 'i' || k === 'g' ? '' : ['s', 'o', 'x', 'su'].includes(k) === d > 0 ? 'good' : 'bad';
+        const tone = k === 'i' ? '' : ['s', 'o', 'x'].includes(k) === d > 0 ? 'good' : 'bad';
         return `<i class="chg ${d > 0 ? 'inc' : 'dec'} ${tone}">${pctText(d)}</i>`;
       };
       // Headline: energy used and its cost, and where the house's energy came from.
@@ -536,7 +524,6 @@
           + `<div class="key">${mix.map(m => `<span><i style="background:${m[2]}"></i>${m[0]} <b>${m[1]}%</b></span>`).join('')}</div>`;
       } else h = 'No usage recorded yet';
       if (head.innerHTML !== h) head.innerHTML = h;
-      const soc = num(hass, SOC), cap = num(hass, CAPACITY);
       const hh = ([a, b]) => `${String(a).padStart(2, '0')}–${String(b).padStart(2, '0')}`;
       const hours = { peak: hh(tariff.peak), off: 'other hours', ev: hh(tariff.ev) };
       const table = `<table><tr><th>kWh</th>${BAND_COLS.map(c => `<th>${c[1]}</th>`).join('')}</tr>${BANDS.map(([b, name, color]) =>
@@ -546,18 +533,11 @@
       // Devices: the bar is the share of the house's use; heating and hot water are parts of the heat pump.
       const device = ([k, name, icon, color]) => `<div class="dev${k === 't' || k === 'w' ? ' part' : ''}" data-k="${k}" style="--c:${color}">${ico(icon)}<div class="n">${name}${change(k)}</div>`
         + `<div class="v"><b>${f1(v[k])}</b> kWh</div><div class="bar"><span style="width:${v.h > 0 ? Math.min(v[k] / v.h * 100, 100).toFixed(1) : 0}%"></span></div></div>`;
-      const tile = boxed => ([k, name, icon, color]) => {
-        const fx = boxed ? f1 : f2, batt = k === 'batt', val = batt ? (soc !== null && cap !== null ? fx(soc * cap / 100) : '–') : fx(v[k]);
-        const badge = batt ? (soc !== null ? `<i class="chg">${Math.round(soc)}% full</i>` : '') : change(k);
-        if (boxed) return `<div class="box" data-k="${k}" style="--c:${color}">${ico(icon)}<div class="val"><b>${val}</b><small>kWh</small></div><div class="name">${name}${badge}</div></div>`;
-        return `<div class="tile" data-k="${k}" style="--c:${color}"><ha-icon icon="${icon}"></ha-icon><div class="val"><b>${val}</b><small>kWh</small></div><div class="name">${name}${badge}</div></div>`;
-      };
+      const tile = ([k, name, icon, color]) => `<div class="tile" data-k="${k}" style="--c:${color}"><ha-icon icon="${icon}"></ha-icon><div class="val"><b>${f2(v[k])}</b><small>kWh</small></div><div class="name">${name}${change(k)}</div></div>`;
       const html = SECTIONS.map(([label, tiles]) => {
         const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : label === 'By device' ? '<small>share of house use</small>' : '';
-        const boxed = label === 'Battery & solar'; // Came from and Went to keep the plain tiles
-        const inner = label === 'By tariff' ? table : label === 'By device' ? tiles.map(device).join('') : `<div class="grid${boxed ? ' boxes' : ''}">${tiles.map(tile(boxed)).join('')}</div>`;
-        const body = boxed ? inner : `<div class="panel">${inner}</div>`;
-        return `<section${label === 'By device' ? ' class="tall"' : ''}><div class="lbl">${label}${note}</div>${body}</section>`;
+        const inner = label === 'By tariff' ? table : label === 'By device' ? tiles.map(device).join('') : `<div class="grid">${tiles.map(tile).join('')}</div>`;
+        return `<section><div class="lbl">${label}${note}</div><div class="panel">${inner}</div></section>`;
       }).join('');
       if (body.innerHTML !== html) body.innerHTML = html;
       // Chart: the house's use per slot, split by where it came from (as in the headline).
