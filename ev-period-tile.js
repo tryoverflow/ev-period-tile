@@ -169,24 +169,25 @@
     month: ['same point last month', 'the month before'], year: ['same point last year', 'the year before'] };
   const SECTIONS = [
     ['Came from', [
-      ['s', 'Solar', 'mdi:solar-power', '#e0a500'], ['b', 'Bought', 'mdi:transmission-tower-import', '#d05a52'],
-      ['o', 'Battery out', 'mdi:battery-minus-variant', '#e0923a']]],
+      ['s', 'Solar', 'mdi:solar-power', '#e0a500'], ['o', 'Battery', 'mdi:battery-minus-variant', '#38b0a2'],
+      ['b', 'Grid', 'mdi:transmission-tower-import', '#d05a52']]],
     ['Went to', [
-      ['h', 'House', 'mdi:home-lightning-bolt', '#4a90d9'], ['x', 'Sold', 'mdi:transmission-tower-export', '#5bbd6a'],
-      ['i', 'Battery in', 'mdi:battery-plus-variant', '#38b0a2'], ['batt', 'Battery now', 'mdi:home-battery', '#6c7ee1'],
-      ['su', 'Solar used', 'mdi:solar-power-variant', '#c99a00'], ['g', 'Grid → battery', 'mdi:battery-arrow-up', '#b5544c']]],
-    ['By tariff', [
-      ['peakUse', 'Peak usage', 'mdi:home-clock', '#d05a52'], ['offUse', 'Off-peak usage', 'mdi:weather-night', '#4a90d9'],
-      ['evUse', 'EV boost usage', 'mdi:ev-station', '#0CA678'], ['peakGrid', 'Peak from grid', 'mdi:transmission-tower-import', '#d05a52'],
-      ['offGrid', 'Off-peak from grid', 'mdi:transmission-tower-import', '#4a90d9'], ['evGrid', 'EV boost from grid', 'mdi:transmission-tower-import', '#0CA678'],
-      ['peakCost', 'Peak cost', 'mdi:cash', '#d05a52'], ['offCost', 'Off-peak cost', 'mdi:cash', '#4a90d9'], ['evCost', 'EV boost cost', 'mdi:cash', '#0CA678'],
-      ['avgRate', 'Average grid rate', 'mdi:scale-balance', '#868e96'], ['peakFree', 'Peak without grid', 'mdi:shield-sun', '#e0a500'],
-      ['saved', 'Saved vs peak rate', 'mdi:piggy-bank', '#5bbd6a']]],
+      ['h', 'House', 'mdi:home-lightning-bolt', '#4a90d9'], ['i', 'Battery', 'mdi:battery-plus-variant', '#38b0a2'],
+      ['x', 'Sold to grid', 'mdi:transmission-tower-export', '#5bbd6a']]],
     ['By device', [
       ['p', 'Heat pump', 'mdi:heat-pump', '#E8590C'], ['t', 'Heating', 'mdi:radiator', '#fa5252'],
       ['w', 'Hot water', 'mdi:water-boiler', '#4dabf7'], ['e', 'EV', 'mdi:ev-station', '#0CA678'],
       ['m', 'Washer', 'mdi:washing-machine', '#2cafc6'], ['d', 'Dryer', 'mdi:tumble-dryer', '#8a73cf']]],
+    ['By tariff', [
+      ['avgRate', 'Average grid rate', 'mdi:scale-balance', '#868e96'], ['peakFree', 'Peak without grid', 'mdi:shield-sun', '#e0a500'],
+      ['saved', 'Saved vs peak rate', 'mdi:piggy-bank', '#5bbd6a']]],
+    ['Battery & solar', [
+      ['batt', 'Battery now', 'mdi:home-battery', '#6c7ee1'], ['g', 'Grid charge', 'mdi:battery-arrow-up', '#b5544c'],
+      ['su', 'Solar used', 'mdi:solar-power-variant', '#c99a00']]],
   ];
+  // The By tariff table: one row per band; each column is the metric prefix + suffix.
+  const BANDS = [['peak', 'Peak', '#d05a52'], ['off', 'Off-peak', '#4a90d9'], ['ev', 'EV boost', '#0CA678']];
+  const BAND_COLS = [['Use', 'Usage'], ['Grid', 'From grid'], ['Cost', 'Cost']];
   const TAP = { ...SRC, batt: SOC, su: SRC.s, peakUse: SRC.h, offUse: SRC.h, evUse: SRC.h, peakFree: SRC.h,
     peakGrid: SRC.b, offGrid: SRC.b, evGrid: SRC.b, peakCost: SRC.b, offCost: SRC.b, evCost: SRC.b, avgRate: SRC.b, saved: SRC.b };
 
@@ -380,7 +381,14 @@
         .head .line{display:block}
         @media (max-width:600px){.head .cost{display:block}.head .sep{display:none}}
         .lbl{font-size:12px;font-weight:600;color:var(--secondary-text-color);padding:10px 6px 2px}
-        .lbl small{font-size:10.5px;font-weight:400;margin-left:6px}
+        table{width:100%;border-collapse:collapse;margin:4px 0 8px;table-layout:fixed;color:var(--primary-text-color)}
+        th{font-size:11px;font-weight:500;color:var(--secondary-text-color);text-align:right;padding:2px 8px 4px}
+        td{text-align:right;padding:6px 8px;border-top:1px solid var(--divider-color);font-size:12px;white-space:nowrap;cursor:pointer}
+        td b{font-size:15px;font-weight:700}
+        td small{font-size:10px;color:var(--secondary-text-color);margin-left:3px}
+        td:first-child{text-align:left;font-weight:600;cursor:default}
+        td:first-child small{display:block;font-weight:400;margin-left:14px}
+        td i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
         .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 9px}
         .tile{display:grid;grid-template-columns:26px 1fr;grid-template-areas:'icon value' '. name';align-items:center;column-gap:7px;padding:4px 8px;border-radius:10px;cursor:pointer;min-width:0}
         .tile:hover{background:var(--secondary-background-color)}
@@ -400,7 +408,7 @@
         }
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
         <div class="step"><button class="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="date"><b></b><span></span></div>
-        <button class="next" aria-label="Next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div><div class="head"></div><div class="body"></div><div class="chart"></div></ha-card>`;
+        <button class="next" aria-label="Next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div><div class="head"></div><div class="chart"></div><div class="body"></div></ha-card>`;
       const go = () => { this._render(); if (!this._data[this._key]) this._refresh(); };
       root.querySelector('.seg').addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b || b.dataset.r === this._range) return;
@@ -409,7 +417,7 @@
       root.querySelector('.prev').addEventListener('click', () => { this._offset--; go(); });
       root.querySelector('.next').addEventListener('click', () => { if (this._offset < 0) { this._offset++; go(); } });
       root.querySelector('.body').addEventListener('click', e => {
-        const t = e.target.closest('.tile'); if (!t) return;
+        const t = e.target.closest('[data-k]'); if (!t) return;
         this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: TAP[t.dataset.k] } }));
       });
     }
@@ -466,14 +474,17 @@
       if (head.innerHTML !== h) head.innerHTML = h;
       const soc = num(hass, SOC), cap = num(hass, CAPACITY);
       const hh = ([a, b]) => `${String(a).padStart(2, '0')}–${String(b).padStart(2, '0')}`;
-      const tariffText = `Peak ${hh(tariff.peak)} · EV boost ${hh(tariff.ev)} · Off-peak other hours`;
-      const html = SECTIONS.map(([label, tiles]) => `<div class="lbl">${label}${label === 'By tariff' ? `<small>${tariffText}</small>` : ''}</div><div class="grid">${tiles.map(([k, name, icon, color]) => {
+const hours = { peak: hh(tariff.peak), off: 'other hours', ev: hh(tariff.ev) };
+      const table = `<table><tr><th></th>${BAND_COLS.map(c => `<th>${c[1]}</th>`).join('')}</tr>${BANDS.map(([b, name, color]) =>
+        `<tr><td><i style="background:${color}"></i>${name}<small>${hours[b]}</small></td>${BAND_COLS.map(([c]) =>
+          `<td data-k="${b}${c}">${c === 'Cost' ? `<b>€${f2(v[b + c])}</b>` : `<b>${f2(v[b + c])}</b><small>kWh</small>`}</td>`).join('')}</tr>`).join('')}</table>`;
+      const html = SECTIONS.map(([label, tiles]) => `<div class="lbl">${label}</div>${label === 'By tariff' ? table : ''}<div class="grid">${tiles.map(([k, name, icon, color]) => {
         let val, unit = 'kWh', badge = '';
         if (k === 'batt') { val = soc !== null && cap !== null ? f2(soc * cap / 100) : '–'; badge = soc !== null ? `<i>${Math.round(soc)}%</i>` : ''; }
         else if (k === 'avgRate') { val = v[k] === null ? '–' : v[k].toFixed(1); unit = 'c/kWh'; }
         else if (k === 'peakFree') { val = v[k] === null ? '–' : `${Math.round(v[k])}%`; unit = ''; }
         else {
-          if (k === 'saved' || k.endsWith('Cost')) { val = `€${f2(v[k])}`; unit = ''; } else val = f2(v[k]);
+          if (k === 'saved') { val = `€${f2(v[k])}`; unit = ''; } else val = f2(v[k]);
           if (pv[k] >= 0.1) { const dd = Math.round((v[k] - pv[k]) / pv[k] * 100); if (dd) badge = `<i class="${dd > 0 ? 'up' : 'down'}">${dd > 0 ? '▲' : '▼'}${Math.abs(dd)}%</i>`; }
         }
         return `<div class="tile" data-k="${k}"><ha-icon icon="${icon}" style="color:${color}"></ha-icon><div class="val"><b>${val}</b>${unit ? `<small>${unit}</small>` : ''}</div><div class="name">${name}${badge}</div></div>`;
