@@ -1053,7 +1053,7 @@
     }
     getCardSize() { return 3; }
     getGridOptions() { return { columns: 12, min_columns: 6 }; }
-    disconnectedCallback() { if (this._timer) { clearTimeout(this._timer); this._send(); } clearTimeout(this._expire); }
+    disconnectedCallback() { if (this._timer) { clearTimeout(this._timer); this._send(); } clearTimeout(this._expire); clearTimeout(this._askEnd); this._ask = null; }
     set hass(hass) {
       const old = this._hass; this._hass = hass;
       if (!this.shadowRoot) { this.attachShadow({ mode: 'open' }); this._fill(); }
@@ -1062,23 +1062,29 @@
     _fill() {
       const root = this.shadowRoot, c = this._config;
       root.innerHTML = `<style>
-${CTRL_CSS}      </style><ha-card><button class="head"><span class="ico"><ha-icon icon="${esc(c.icon)}"></ha-icon></span><span class="t"><b></b><span class="st"></span></span><span class="now"><b></b>now</span></button>
+${CTRL_CSS}
+        .slide{height:16px;pointer-events:none}.slide .track{top:4px;height:8px;border-radius:4px}.slide .here{top:0;height:16px}
+        .aim{position:absolute;top:1px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;border:3px solid var(--c);box-sizing:border-box}
+        .set button{width:60px;height:52px;touch-action:manipulation}
+        .modes button.ask{color:var(--c);font-weight:600;box-shadow:inset 0 0 0 2px var(--c)}
+      </style><ha-card><button class="head"><span class="ico"><ha-icon icon="${esc(c.icon)}"></ha-icon></span><span class="t"><b></b><span class="st"></span></span><span class="now"><b></b>now</span></button>
         <div class="set"><button data-d="-1" aria-label="Lower"><ha-icon icon="mdi:minus"></ha-icon></button><div class="goal"></div><button data-d="1" aria-label="Higher"><ha-icon icon="mdi:plus"></ha-icon></button></div>
-        <div class="slide"><div class="track"></div><div class="here"></div><input type="range" aria-label="Target temperature"></div><div class="modes"></div></ha-card>`;
-      const $ = q => root.querySelector(q), input = $('input');
+        <div class="slide"><div class="track"></div><div class="here"></div><div class="aim"></div></div><div class="modes"></div></ha-card>`;
+      const $ = q => root.querySelector(q);
       $('.head').addEventListener('click', () => this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: c.entity } })));
       $('.set').addEventListener('click', e => { const b = e.target.closest('button'); if (b) this._want(this._goal() + b.dataset.d * this._step()); });
-      // Dragging only shows the value; it is sent on release.
-      input.addEventListener('input', () => { this._drag = +input.value; this._update(); });
-      input.addEventListener('change', () => { const v = +input.value; this._drag = null; this._want(v); });
       $('.modes').addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
-        this._call('set_preset_mode', { preset_mode: b.dataset.p });
+        // A mode needs a second tap, so a stray touch cannot stop the heating.
+        const sure = this._ask === b.dataset.p; clearTimeout(this._askEnd); this._ask = sure ? null : b.dataset.p;
+        if (sure) this._call('set_preset_mode', { preset_mode: b.dataset.p });
+        else this._askEnd = setTimeout(() => { this._ask = null; this._update(); }, 4000);
+        this._update();
       });
     }
     _attr() { return this._hass?.states[this._config.entity]?.attributes || {}; }
     _step() { return this._attr().target_temp_step || 0.5; }
-    _goal() { return this._drag ?? this._pending ?? this._attr().temperature ?? null; }
+    _goal() { return this._pending ?? this._attr().temperature ?? null; }
     // Show the new target at once and send it after the last tap.
     _want(t) {
       const a = this._attr(), st = this._step();
@@ -1110,12 +1116,11 @@ ${CTRL_CSS}      </style><ha-card><button class="head"><span class="ico"><ha-ico
       $('.st').textContent = gone ? 'Offline' : hot ? 'Heating' : a.hvac_action === 'off' ? 'Off' : 'Idle';
       $('.now b').textContent = `${num(now)}°`;
       $('.goal').innerHTML = `${num(goal)}<small>°C</small>`;
-      const input = $('input'); input.min = c.min; input.max = c.max; input.step = this._step();
-      if (this._drag === null || this._drag === undefined) input.value = goal ?? c.min;
       const here = $('.here'); here.style.display = typeof now === 'number' ? '' : 'none';
       here.style.left = `calc(14px + (100% - 28px) * ${at(now ?? 0).toFixed(4)})`; here.title = `Now ${num(now)}°`;
+      const aim = $('.aim'); aim.style.display = typeof goal === 'number' ? '' : 'none'; aim.style.left = `calc(14px + (100% - 28px) * ${at(goal ?? 0).toFixed(4)})`;
       const modes = (a.preset_modes || []).filter(p => p !== 'none').map(p => { const [n, i] = PRESETS[p] || [p, 'mdi:tune-variant'];
-        return `<button data-p="${esc(p)}" class="${p === a.preset_mode ? 'on' : ''}" aria-pressed="${p === a.preset_mode}"><ha-icon icon="${i}"></ha-icon>${esc(n)}</button>`; }).join('');
+        return `<button data-p="${esc(p)}" class="${p === a.preset_mode ? 'on' : p === this._ask ? 'ask' : ''}" aria-pressed="${p === a.preset_mode}"><ha-icon icon="${i}"></ha-icon>${p === this._ask ? 'Tap again' : esc(n)}</button>`; }).join('');
       if (this._modes !== modes || !$('.modes').firstChild) { this._modes = modes; $('.modes').innerHTML = modes; }
     }
   }
@@ -1236,7 +1241,7 @@ ${CTRL_CSS}      </style><ha-card><button class="head"><span class="ico"><ha-ico
         else if (d === 'binary_sensor') { act = v === 'on'; color = act ? '#d9480f' : '#2e9e5b'; }
         else if (d === 'alarm_control_panel') { act = ['triggered', 'pending', 'arming'].includes(v); color = act ? '#d9480f' : v === 'disarmed' ? '#8a8a8a' : '#2e9e5b'; }
         else if (c.finish) act = !['off', ...DEAD].includes(String(hass.states[c.finish]?.state).toLowerCase()) && !!hass.states[c.finish];
-        if (act && c.finish) text += ` · ends ${hass.states[c.finish].state}`;
+        if (act && c.finish) { const f = hass.states[c.finish].state; text += / left$/i.test(f) ? ` · ${f}` : ` · ends ${f}`; }
         if (c.progress) { const p = parseFloat(hass.states[c.progress]?.state); $('.prog').hidden = !(act && p >= 0); $('.prog i').style.width = `${Math.min(p || 0, 100)}%`; }
       }
       if (c.info) {

@@ -78,15 +78,16 @@ rooms:
 
 ## room-thermostat-card
 
-`type: custom:room-thermostat-card`: a slim thermostat with the temperature now, − / + buttons, a slider and the preset modes.
-Taps and drags are sent once, after the last tap or on release. The mark on the slider is the temperature now.
+`type: custom:room-thermostat-card`: a slim thermostat with the temperature now, − / + buttons and the preset modes.
+Taps are sent once, after the last tap. The bar only shows the target (dot) and the temperature now (mark); touching it does nothing.
+A mode needs a second tap within 4 seconds.
 
 ```yaml
 type: custom:room-thermostat-card
 entity: climate.kitchen
 name: Kitchen          # optional
 icon: mdi:countertop   # optional
-min: 10                # optional: slider range
+min: 10                # optional: range of the bar
 max: 28
 ```
 
