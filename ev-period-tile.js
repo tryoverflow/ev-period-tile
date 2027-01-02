@@ -171,7 +171,8 @@
       ['s', 'Solar', 'mdi:white-balance-sunny', '#e0a500'], ['o', 'Battery', 'mdi:battery-minus-variant', '#38b0a2'],
       ['b', 'Grid', 'mdi:transmission-tower-import', '#d05a52']]],
     ['Went to', [
-      ['h', 'House', 'mdi:home-lightning-bolt', '#4a90d9'], ['i', 'Battery', 'mdi:battery-plus-variant', '#38b0a2'],
+      ['n', 'House', 'mdi:home-lightning-bolt', '#4a90d9'], ['e', 'EV', 'mdi:ev-station', '#0CA678'],
+      ['i', 'Battery', 'mdi:battery-plus-variant', '#38b0a2'],
       ['x', 'Sold', 'mdi:transmission-tower-export', '#5bbd6a']]],
     ['By device', [
       ['p', 'Heat pump', 'mdi:heat-pump', '#E8590C'], ['t', 'Heating', 'mdi:radiator', '#fa5252'],
@@ -182,8 +183,8 @@
   ];
   // The By tariff table: one row per band; each column is the metric prefix + suffix.
   const BANDS = [['peak', 'Peak', '#d05a52'], ['off', 'Off-peak', '#4a90d9'], ['ev', 'EV boost', '#0CA678']];
-  const BAND_COLS = [['Use', 'House'], ['Batt', 'Battery'], ['Grid', 'Grid'], ['Cost', 'Cost']];
-  const TAP = { ...SRC, peakUse: SRC.h, offUse: SRC.h, evUse: SRC.h, peakBatt: SRC.i, offBatt: SRC.i, evBatt: SRC.i,
+  const BAND_COLS = [['Use', 'House'], ['Car', 'EV'], ['Batt', 'Battery'], ['Grid', 'Grid'], ['Cost', 'Cost']];
+  const TAP = { ...SRC, n: SRC.h, peakCar: SRC.e, offCar: SRC.e, evCar: SRC.e, peakUse: SRC.h, offUse: SRC.h, evUse: SRC.h, peakBatt: SRC.i, offBatt: SRC.i, evBatt: SRC.i,
     peakGrid: SRC.b, offGrid: SRC.b, evGrid: SRC.b, peakCost: SRC.b, offCost: SRC.b, evCost: SRC.b };
 
   // Time-of-use tariff: Electric Ireland Home Electric+ Night Boost (Day, Night, Night Boost), €/kWh including VAT and the
@@ -192,12 +193,12 @@
   const TARIFF = { peak: [8, 23], ev: [2, 4], peak_rate: 0.3760, off_peak_rate: 0.1854, ev_rate: 0.1088 };
   const inHours = (h, [from, to]) => from <= to ? h >= from && h < to : h >= from || h < to;
   const bandOf = (h, t) => inHours(h, t.ev) ? 'ev' : inHours(h, t.peak) ? 'peak' : 'off';
-  // House use, grid import, grid-to-battery and battery charging per band, from hourly statistics. [totals] (running period only) adds what
+  // Load, grid import, grid-to-battery, battery charging and EV per band, from hourly statistics. [totals] (running period only) adds what
   // is not in the statistics yet, to the band of the first hour that is missing.
   const bandTotals = (rows, t, zone, start, totals) => {
     const hourOf = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hourCycle: 'h23' });
     const band = ms => bandOf(+hourOf.format(ms), t), out = {};
-    for (const k of ['h', 'b', 'g', 'i']) {
+    for (const k of ['h', 'b', 'g', 'i', 'e']) {
       const o = out[k] = { peak: 0, off: 0, ev: 0 }, list = rows[SRC[k]] || [];
       for (const x of list) if (typeof x.change === 'number') o[band(x.start)] += x.change;
       if (totals) {
@@ -208,7 +209,8 @@
     return out;
   };
   const tariffMetrics = (bands, t) => {
-    const { h, b, g, i } = bands, v = { peakUse: h.peak, offUse: h.off, evUse: h.ev, peakGrid: b.peak, offGrid: b.off, evGrid: b.ev,
+    const { h, b, g, i, e } = bands, v = { peakUse: houseOnly(h.peak, e.peak), offUse: houseOnly(h.off, e.off), evUse: houseOnly(h.ev, e.ev),
+      peakCar: e.peak, offCar: e.off, evCar: e.ev, peakGrid: b.peak, offGrid: b.off, evGrid: b.ev,
       peakBatt: i.peak, offBatt: i.off, evBatt: i.ev };
     v.peakCost = b.peak * t.peak_rate; v.offCost = b.off * t.off_peak_rate; v.evCost = b.ev * t.ev_rate;
     v.cost = v.peakCost + v.offCost + v.evCost;
@@ -216,7 +218,17 @@
     return v;
   };
   const DAY = 86400000;
-  const INTO = '#a9d8d1'; // battery charging in the chart: lighter than what the battery gives back
+  // The charger sometimes reports late, leaving an hour with more EV than load: move the excess to the hour before.
+  const lateEv = res => {
+    const ev = res[SRC.e] || [], load = new Map((res[SRC.h] || []).map(x => [x.start, x.change || 0]));
+    for (let i = ev.length - 1; i > 0; i--) {
+      const over = load.has(ev[i].start) ? (ev[i].change || 0) - load.get(ev[i].start) : 0;
+      if (over > 0 && ev[i].start - ev[i - 1].start === 3600000) { ev[i].change -= over; ev[i - 1].change = (ev[i - 1].change || 0) + over; }
+    }
+    return res;
+  };
+  // The plant's load includes the EV charger; the house is the rest.
+  const houseOnly = (load, ev) => Math.max((load || 0) - (ev || 0), 0);
 
   // The window [start, end) of [range] stepped back [offset] (<= 0) periods, and the previous window to compare
   // with: for the running period, the same stretch of the one before ("same time yesterday").
@@ -391,6 +403,7 @@
         .head,.body,.chart{transition:opacity .15s}.loading{opacity:.35}
         .head{min-height:118px;text-align:center;color:var(--secondary-text-color);font-size:13px}
         .hero{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}
+        @media (min-width:801px){.hero{grid-template-columns:repeat(4,minmax(0,1fr))}}
         .hero>div{border-radius:18px;padding:12px 14px;min-width:0;background:var(--secondary-background-color);background:color-mix(in srgb,var(--secondary-background-color) 45%,transparent)}
         .hero .cap{font-size:12px;font-weight:600;color:var(--secondary-text-color)}
         .hero .big{font-size:30px;font-weight:700;line-height:1.15;color:var(--primary-text-color);letter-spacing:-.5px;white-space:nowrap}
@@ -402,13 +415,14 @@
         @media (min-width:801px){.key{justify-content:flex-start;gap:26px}}
         .key b{color:var(--primary-text-color);font-size:14px}
         .key i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
-        .key.into{justify-content:flex-start;margin-top:5px;font-size:12px}
+        .from{text-align:left;font-size:12px;color:var(--secondary-text-color);padding:12px 4px 0}.from + .mix{margin-top:6px}
         .hero .sub b{color:var(--primary-text-color)}
         .body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;align-items:stretch}
         @media (max-width:800px){.body{grid-template-columns:minmax(0,1fr)}}
         .lbl{font-size:15px;font-weight:700;color:var(--primary-text-color);padding:14px 4px 8px}
         .lbl small{font-size:12px;font-weight:400;margin-left:8px;color:var(--secondary-text-color)}
         .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 9px}
+        .grid.four{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}
         .tile{display:grid;grid-template-columns:26px 1fr;grid-template-areas:'icon value' '. name';align-items:center;column-gap:7px;padding:4px 8px;border-radius:10px;cursor:pointer;min-width:0}
         .tile:hover{background:var(--secondary-background-color)}
         .tile ha-icon{grid-area:icon;color:var(--c);--mdc-icon-size:21px;width:26px;height:26px;display:flex;align-items:center;justify-content:center}
@@ -435,7 +449,7 @@
         table{width:100%;border-collapse:collapse;table-layout:fixed;color:var(--primary-text-color);height:100%}
         th{font-size:12px;font-weight:500;color:var(--secondary-text-color);text-align:right;padding:2px 4px 7px}
         td{text-align:right;padding:10px 4px;font-size:12px;white-space:nowrap;cursor:pointer;border-top:1px solid var(--divider-color)}
-        th:first-child{text-align:left;font-weight:400;width:28%}th:last-child{width:24%}
+        th:first-child{text-align:left;font-weight:400;width:26%}th{box-sizing:border-box}th:last-child{width:20%}th:nth-child(4){width:15%}
         td:first-child{text-align:left;font-size:14px;font-weight:600;cursor:default}
         td:first-child i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:8px}
         td b{font-size:17px;font-weight:700}
@@ -475,13 +489,14 @@
       const period = this._range === 'year' ? 'day' : 'hour';
       this._loading = true;
       try {
-        const ids = ['s', 'x', 'b', 'o', 'h', 'g', 'i'].map(k => SRC[k]);
-        const hourly = ([start, end]) => hass.callWS({ type: 'recorder/statistics_during_period', statistic_ids: ['h', 'b', 'g', 'i'].map(k => SRC[k]),
+        const ids = ['s', 'x', 'b', 'o', 'h', 'g', 'i', 'e'].map(k => SRC[k]);
+        const hourly = ([start, end]) => hass.callWS({ type: 'recorder/statistics_during_period', statistic_ids: ['h', 'b', 'g', 'i', 'e'].map(k => SRC[k]),
           period: 'hour', types: ['change'], start_time: start.toISOString(), end_time: end.toISOString() });
         const [hours, cur, prev, series] = await Promise.all([hourly(win.cur),
           fetchTotals(hass, ...win.cur, period, win.live), fetchTotals(hass, ...win.prev, period),
           hass.callWS({ type: 'recorder/statistics_during_period', statistic_ids: ids, period: BUCKET[this._range], types: ['change'],
             start_time: win.cur[0].toISOString(), end_time: win.cur[1].toISOString() })]);
+        lateEv(hours); if (this._range === 'day') lateEv(series);
         this._data[key] = { cur, prev, live: win.live, win, series, hours };
       } catch (e) { console.warn('usage-period-card', e); }
       finally { this._loading = false; }
@@ -505,6 +520,7 @@
       body.classList.toggle('loading', !data); head.classList.toggle('loading', !data); root.querySelector('.chart').classList.toggle('loading', !data);
       if (!data) { if (!head.innerHTML) head.textContent = 'Calculating…'; return; }
       const v = metrics(hass, data.cur, data.live), pv = metrics(hass, data.prev, false);
+      v.n = houseOnly(v.h, v.e); pv.n = houseOnly(pv.h, pv.e);
       const tariff = this._tariff;
       Object.assign(v, tariffMetrics(bandTotals(data.hours, tariff, zone, win.cur[0], data.live ? { ...v } : null), tariff));
       const f2 = x => x === null || x === undefined ? '–' : x.toFixed(x >= 99.995 ? 1 : 2);
@@ -521,41 +537,42 @@
       if (v.h > 0) {
         const gh = Math.min(Math.max(v.b - v.g, 0), v.h), bo = Math.min(v.o, v.h - gh);
         const gp = Math.round(gh / v.h * 100), bp = Math.round(bo / v.h * 100), sp = Math.max(100 - gp - bp, 0);
-        const earned = v.x * (num(hass, EXPORT_RATE) || 0), ch = change('h');
+        const earned = v.x * (num(hass, EXPORT_RATE) || 0);
         const mix = [['Solar', sp, '#e0a500'], ['Battery', bp, '#38b0a2'], ['Grid', gp, '#d05a52']];
-        h = `<div class="hero"><div style="--c:#4a90d9"><div class="cap">House used</div><div class="big">${f1(v.h)}<small>kWh</small></div><div class="sub">${ch ? `<span title="vs ${VS[range][win.live ? 0 : 1]}">${ch} vs ${win.live ? (range === 'day' ? 'yesterday' : `last ${range}`) : `${range} before`}</span>` : '&nbsp;'}</div>${v.i >= 0.05 ? `<div class="sub">+ <b>${f1(v.i)} kWh</b> to battery</div>` : ''}</div>`
-          + `<div style="--c:#2e9e5b"><div class="cap">Grid cost</div><div class="big">${eur(v.cost)}</div><div class="sub">for <b>${f1(v.b)} kWh</b> bought</div>${earned >= 0.005 ? `<div class="sub">${eur(v.cost - earned)} after sales</div>` : ''}</div></div>`
-          + `<div class="mix">${mix.filter(m => m[1] > 0).map(m => `<span style="flex:${m[1]};background:${m[2]}"></span>`).join('')}</div>`
-          + `<div class="key">${mix.map(m => `<span><i style="background:${m[2]}"></i>${m[0]} <b>${m[1]}%</b></span>`).join('')}</div>`
-          + (v.i >= 0.05 ? `<div class="key into"><span><i style="background:${INTO}"></i>Into battery, on top of house use</span></div>` : '');
+        const vs = k => { const ch = change(k); return ch ? `<span title="vs ${VS[range][win.live ? 0 : 1]}">${ch} vs ${win.live ? (range === 'day' ? 'yesterday' : `last ${range}`) : `${range} before`}</span>` : '&nbsp;'; };
+        const big = (k, name) => `<div><div class="cap">${name}</div><div class="big">${f1(v[k])}<small>kWh</small></div><div class="sub">${vs(k)}</div></div>`;
+        h = `<div class="hero">${big('n', 'House')}${big('e', 'EV')}${big('i', 'Battery charging')}`
+          + `<div><div class="cap">Grid cost</div><div class="big">${eur(v.cost)}</div><div class="sub">for <b>${f1(v.b)} kWh</b> bought</div>${earned >= 0.005 ? `<div class="sub">${eur(v.cost - earned)} after sales</div>` : ''}</div></div>`
+          + `<div class="from">House and EV powered by</div><div class="mix">${mix.filter(m => m[1] > 0).map(m => `<span style="flex:${m[1]};background:${m[2]}"></span>`).join('')}</div>`
+          + `<div class="key">${mix.map(m => `<span><i style="background:${m[2]}"></i>${m[0]} <b>${m[1]}%</b></span>`).join('')}</div>`;
       } else h = 'No usage recorded yet';
       if (head.innerHTML !== h) head.innerHTML = h;
       const hh = ([a, b]) => `${String(a).padStart(2, '0')}–${String(b).padStart(2, '0')}`;
-      const hours = { peak: hh(tariff.peak), off: 'other hours', ev: hh(tariff.ev) };
+      const hours = { peak: hh(tariff.peak), off: 'the rest', ev: hh(tariff.ev) };
       const table = `<table><tr><th>kWh</th>${BAND_COLS.map(c => `<th>${c[1]}</th>`).join('')}</tr>${BANDS.map(([b, name, color]) =>
         `<tr style="--c:${color}"><td><i></i>${name}<small>${hours[b]}</small></td>${BAND_COLS.map(([c]) =>
-          `<td data-k="${b}${c}">${c === 'Cost' ? `<b>${eur(v[b + c])}</b>` : `<b>${f1(v[b + c])}</b>`}</td>`).join('')}</tr>`).join('')}</table>`;
+          `<td data-k="${b}${c}">${c === 'Cost' ? `<b>${eur(v[b + c])}</b>` : `<b>${v[b + c] >= 99.95 ? v[b + c].toFixed(0) : f1(v[b + c])}</b>`}</td>`).join('')}</tr>`).join('')}</table>`;
       const ico = icon => `<span class="ico"><ha-icon icon="${icon}"></ha-icon></span>`;
       // Devices and battery charging: the bar is the share of house use plus charging; heating and hot water are parts of the heat pump.
       const device = ([k, name, icon, color]) => `<div class="dev${k === 't' || k === 'w' ? ' part' : ''}" data-k="${k}" style="--c:${color}">${ico(icon)}<div class="n">${name}${change(k)}</div>`
         + `<div class="v"><b>${f1(v[k])}</b> kWh</div><div class="bar"><span style="width:${v.h + v.i > 0 ? Math.min(v[k] / (v.h + v.i) * 100, 100).toFixed(1) : 0}%"></span></div></div>`;
       const tile = ([k, name, icon, color]) => `<div class="tile" data-k="${k}" style="--c:${color}"><ha-icon icon="${icon}"></ha-icon><div class="val"><b>${f2(v[k])}</b><small>kWh</small></div><div class="name">${name}${change(k)}</div></div>`;
       const html = SECTIONS.map(([label, tiles]) => {
-        const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : label === 'By device' ? '<small>share of house + battery charging</small>' : '';
-        const inner = label === 'By tariff' ? table : label === 'By device' ? tiles.map(device).join('') : `<div class="grid">${tiles.map(tile).join('')}</div>`;
+        const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : label === 'By device' ? '<small>share of house + EV + battery charging</small>' : '';
+        const inner = label === 'By tariff' ? table : label === 'By device' ? tiles.map(device).join('') : `<div class="grid${tiles.length === 4 ? ' four' : ''}">${tiles.map(tile).join('')}</div>`;
         return `<section><div class="lbl">${label}${note}</div><div class="panel">${inner}</div></section>`;
       }).join('');
       if (body.innerHTML !== html) body.innerHTML = html;
-      // Chart: the house's use per slot, split by where it came from (as in the headline), with battery charging on top.
-      const ax = slotAxis(range, zone, win), B = k => ax.bin(data.series[SRC[k]]);
-      const [hS, bS, gS, oS, iS] = ['h', 'b', 'g', 'o', 'i'].map(k => ax.topUp(B(k), v[k]));
+      // Chart: where the energy went per slot, as in the headline: house, EV and battery charging.
+      const ax = slotAxis(range, zone, win), [hS, eS, iS] = ['h', 'e', 'i'].map(k => ax.topUp(ax.bin(data.series[SRC[k]]), v[k]));
+      const parts3 = [['House', '#4a90d9'], ['EV', '#0CA678'], ['Battery charging', '#a9d8d1']];
       const cols = hS.map((h, i) => {
         if (h === null) return { mode: 'stack', layers: [], tip: `${ax.tip(i)} — no data` };
-        const gh = Math.min(Math.max((bS[i] || 0) - (gS[i] || 0), 0), h), bo = Math.min(oS[i] || 0, h - gh), so = Math.max(h - gh - bo, 0);
-        return { mode: 'stack', layers: [{ v: so, color: '#e0a500' }, { v: bo, color: '#38b0a2' }, { v: gh, color: '#d05a52' }, { v: iS[i] || 0, color: INTO }],
-          tip: `${ax.tip(i)} — ${h.toFixed(2)} kWh used: ${so.toFixed(2)} solar, ${bo.toFixed(2)} battery, ${gh.toFixed(2)} grid${iS[i] >= 0.005 ? `; ${iS[i].toFixed(2)} kWh into the battery` : ''}` };
+        const vals = [houseOnly(h, eS[i]), eS[i] || 0, iS[i] || 0];
+        return { mode: 'stack', layers: vals.map((x, j) => ({ v: x, color: parts3[j][1] })),
+          tip: `${ax.tip(i)} — ${vals.map((x, j) => `${parts3[j][0]} ${x.toFixed(2)}`).join(', ')} kWh` };
       });
-      renderChart(root.querySelector('.chart'), `${key}|${[...hS, ...iS].reduce((a, v) => a + (v || 0), 0).toFixed(3)}`, ax, cols, []);
+      renderChart(root.querySelector('.chart'), `${key}|${[...hS, ...eS, ...iS].reduce((a, v) => a + (v || 0), 0).toFixed(3)}`, ax, cols, parts3);
     }
   }
   if (!customElements.get('usage-period-card')) customElements.define('usage-period-card', UsagePeriodCard);

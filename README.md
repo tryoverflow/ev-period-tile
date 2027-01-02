@@ -13,17 +13,17 @@ To use a different sensor, edit the `EV` constant at the top of `ev-period-tile.
 ## usage-period-card
 
 `type: custom:usage-period-card` — an energy usage page: period tabs (Today, Yesterday, Week, 7 days, Month,
-Last month, Year), a headline (kWh used, solar/battery/grid share, cost from the tariff below and
+Last month, Year), a headline (house, EV and battery kWh, solar/battery/grid share, cost from the tariff below and
 `input_number.electricity_export_rate`, change vs the previous period) and Came from / Went to / By device tiles.
 Totals come from long-term statistics; for periods running up to now the live sensor states are added on top, so
 Today updates instantly. Source sensors are the `SRC` map in the script.
 
 Order: headline, chart, Came from, Went to, By device, By tariff.
 
-Battery charging is shown next to house use (headline, chart, By device, By tariff) but not counted in it: that energy is
-used by the house later.
+House is the plant's load without the EV charger. House, EV and battery charging each have their own tile, chart colour
+and By tariff column. The source bar (solar/battery/grid) covers house and EV together.
 
-**By tariff** splits house use, battery charging, grid import and grid cost into peak, off-peak and EV boost hours, and shows
+**By tariff** splits house, EV, battery charging, grid import and grid cost into peak, off-peak and EV boost hours, and shows
 the share of peak use covered without the grid. The
 headline cost uses these rates too. Defaults are Electric Ireland Home Electric+ Night Boost (January 2027, including VAT
 and the 5.5% discount). Hours are `[from, to)`; rates are in €/kWh. To change them:
