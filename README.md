@@ -14,11 +14,11 @@ To use a different sensor, edit the `EV` constant at the top of `ev-period-tile.
 
 `type: custom:usage-period-card` — an energy usage page: period tabs (Today, Yesterday, Week, 7 days, Month,
 Last month, Year), a headline (house, EV and battery kWh, solar/battery/grid share, cost from the tariff below and
-`input_number.electricity_export_rate`, change vs the previous period) and Came from / Went to / By device tiles.
+`input_number.electricity_export_rate`, change vs the previous period) and Came from / By device sections.
 Totals come from long-term statistics; for periods running up to now the live sensor states are added on top, so
 Today updates instantly. Source sensors are the `SRC` map in the script.
 
-Order: headline, chart, Came from, Went to, By device, By tariff.
+Order: headline, chart, Came from, By device, By tariff.
 
 House is the plant's load without the EV charger. House, EV and battery charging each have their own tile, chart colour
 and By tariff column. The source bar (solar/battery/grid) covers house and EV together.

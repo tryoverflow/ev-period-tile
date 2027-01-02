@@ -147,7 +147,7 @@
   setInterval(tick, 250);
 
   // ---------------------------------------------------------------------------------------------------------------
-  // usage-period-card: the Usage tab. Period tabs (Today … Year), headline, and Came from / Went to / By device tiles,
+  // usage-period-card: the Usage tab. Period tabs (Today … Year), headline, and Came from / By device / By tariff sections,
   // each compared with the matching previous period. Totals come from long-term statistics; for periods that run up
   // to now, the live sensor states are added on top, so Today updates the moment a sensor changes.
   // ---------------------------------------------------------------------------------------------------------------
@@ -170,14 +170,9 @@
     ['Came from', [
       ['s', 'Solar', 'mdi:white-balance-sunny', '#e0a500'], ['o', 'Battery', 'mdi:battery-minus-variant', '#38b0a2'],
       ['b', 'Grid', 'mdi:transmission-tower-import', '#d05a52']]],
-    ['Went to', [
-      ['n', 'House', 'mdi:home-lightning-bolt', '#4a90d9'], ['e', 'EV', 'mdi:ev-station', '#0CA678'],
-      ['i', 'Battery', 'mdi:battery-plus-variant', '#38b0a2'],
-      ['x', 'Sold', 'mdi:transmission-tower-export', '#5bbd6a']]],
     ['By device', [
       ['p', 'Heat pump', 'mdi:heat-pump', '#E8590C'], ['t', 'Heating', 'mdi:radiator', '#fa5252'],
-      ['w', 'Hot water', 'mdi:water-boiler', '#4dabf7'], ['e', 'EV', 'mdi:ev-station', '#0CA678'],
-      ['i', 'Battery charging', 'mdi:battery-charging', '#38b0a2'],
+      ['w', 'Hot water', 'mdi:water-boiler', '#4dabf7'],
       ['m', 'Washer', 'mdi:washing-machine', '#2cafc6'], ['d', 'Dryer', 'mdi:tumble-dryer', '#8a73cf']]],
     ['By tariff', []],
   ];
@@ -403,7 +398,7 @@
         .head,.body,.chart{transition:opacity .15s}.loading{opacity:.35}
         .head{min-height:118px;text-align:center;color:var(--secondary-text-color);font-size:13px}
         .hero{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;text-align:left}
-        .hero>div{border-radius:14px;padding:9px 12px;min-width:0;background:var(--secondary-background-color);background:color-mix(in srgb,var(--secondary-background-color) 45%,transparent)}
+        .hero>div{cursor:pointer;border-radius:14px;padding:9px 12px;min-width:0;background:var(--secondary-background-color);background:color-mix(in srgb,var(--secondary-background-color) 45%,transparent)}
         .hero .cap{font-size:12px;font-weight:600;color:var(--secondary-text-color)}
         .hero .big{font-size:22px;font-weight:700;line-height:1.15;color:var(--primary-text-color);letter-spacing:-.5px;white-space:nowrap}
         .hero .big small{font-size:12px;font-weight:600;margin-left:4px;letter-spacing:0;color:var(--secondary-text-color)}
@@ -421,7 +416,6 @@
         .lbl{font-size:15px;font-weight:700;color:var(--primary-text-color);padding:14px 4px 8px}
         .lbl small{font-size:12px;font-weight:400;margin-left:8px;color:var(--secondary-text-color)}
         .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 9px}
-        .grid.four{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}
         .tile{display:grid;grid-template-columns:26px 1fr;grid-template-areas:'icon value' '. name';align-items:center;column-gap:7px;padding:4px 8px;border-radius:10px;cursor:pointer;min-width:0}
         .tile:hover{background:var(--secondary-background-color)}
         .tile ha-icon{grid-area:icon;color:var(--c);--mdc-icon-size:21px;width:26px;height:26px;display:flex;align-items:center;justify-content:center}
@@ -456,6 +450,7 @@
         td:first-child small{display:block;font-weight:400;margin:1px 0 0 17px}
         .panel{border-radius:18px;padding:12px;flex:1;background:var(--secondary-background-color);background:color-mix(in srgb,var(--secondary-background-color) 45%,transparent)}
         section{display:flex;flex-direction:column;min-width:0}
+        section:first-child{grid-column:1/-1}
         .chart{display:flex;flex-direction:column-reverse;margin:14px 4px 0}
         .chart .legend{justify-content:flex-end;margin:0 0 2px}
         .chart .plot{gap:0}
@@ -476,7 +471,7 @@
       });
       root.querySelector('.prev').addEventListener('click', () => { this._offset--; go(); });
       root.querySelector('.next').addEventListener('click', () => { if (this._offset < 0) { this._offset++; go(); } });
-      root.querySelector('.body').addEventListener('click', e => {
+      for (const part of ['.head', '.body']) root.querySelector(part).addEventListener('click', e => {
         const t = e.target.closest('[data-k]'); if (!t) return;
         this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: TAP[t.dataset.k] } }));
       });
@@ -539,9 +534,9 @@
         const earned = v.x * (num(hass, EXPORT_RATE) || 0);
         const mix = [['Solar', sp, '#e0a500'], ['Battery', bp, '#38b0a2'], ['Grid', gp, '#d05a52']];
         const vs = k => { const ch = change(k); return ch ? `<span title="vs ${VS[range][win.live ? 0 : 1]}">${ch}<span class="w"> vs ${win.live ? (range === 'day' ? 'yesterday' : `last ${range}`) : `${range} before`}</span></span>` : '&nbsp;'; };
-        const big = (k, name) => `<div><div class="cap">${name}</div><div class="big">${f1(v[k])}<small>kWh</small></div><div class="sub">${vs(k)}</div></div>`;
+        const big = (k, name) => `<div data-k="${k}"><div class="cap">${name}</div><div class="big">${f1(v[k])}<small>kWh</small></div><div class="sub">${vs(k)}</div></div>`;
         h = `<div class="hero">${big('n', 'House')}${big('e', 'EV')}${big('i', 'Battery')}`
-          + `<div><div class="cap">Grid cost</div><div class="big">${eur(v.cost)}</div><div class="sub"><span class="w">for </span><b>${f1(v.b)} kWh</b><span class="w"> bought</span></div>${earned >= 0.005 ? `<div class="sub w">${eur(v.cost - earned)} after sales</div>` : ''}</div></div>`
+          + `<div data-k="b"><div class="cap">Grid cost</div><div class="big">${eur(v.cost)}</div><div class="sub"><span class="w">for </span><b>${f1(v.b)} kWh</b><span class="w"> bought</span></div>${earned >= 0.005 ? `<div class="sub w">${eur(v.cost - earned)} after sales</div>` : ''}</div></div>`
           + `<div class="from">House and EV powered by</div><div class="mix">${mix.filter(m => m[1] > 0).map(m => `<span style="flex:${m[1]};background:${m[2]}"></span>`).join('')}</div>`
           + `<div class="key">${mix.map(m => `<span><i style="background:${m[2]}"></i>${m[0]} <b>${m[1]}%</b></span>`).join('')}</div>`;
       } else h = 'No usage recorded yet';
@@ -552,13 +547,13 @@
         `<tr style="--c:${color}"><td><i></i>${name}<small>${hours[b]}</small></td>${BAND_COLS.map(([c]) =>
           `<td data-k="${b}${c}">${c === 'Cost' ? `<b>${eur(v[b + c])}</b>` : `<b>${v[b + c] >= 99.95 ? v[b + c].toFixed(0) : f1(v[b + c])}</b>`}</td>`).join('')}</tr>`).join('')}</table>`;
       const ico = icon => `<span class="ico"><ha-icon icon="${icon}"></ha-icon></span>`;
-      // Devices and battery charging: the bar is the share of house use plus charging; heating and hot water are parts of the heat pump.
+      // Devices: the bar is the share of the house's use (without EV and battery, which have their own tiles); heating and hot water are parts of the heat pump.
       const device = ([k, name, icon, color]) => `<div class="dev${k === 't' || k === 'w' ? ' part' : ''}" data-k="${k}" style="--c:${color}">${ico(icon)}<div class="n">${name}${change(k)}</div>`
-        + `<div class="v"><b>${f1(v[k])}</b> kWh</div><div class="bar"><span style="width:${v.h + v.i > 0 ? Math.min(v[k] / (v.h + v.i) * 100, 100).toFixed(1) : 0}%"></span></div></div>`;
+        + `<div class="v"><b>${f1(v[k])}</b> kWh</div><div class="bar"><span style="width:${v.n > 0 ? Math.min(v[k] / v.n * 100, 100).toFixed(1) : 0}%"></span></div></div>`;
       const tile = ([k, name, icon, color]) => `<div class="tile" data-k="${k}" style="--c:${color}"><ha-icon icon="${icon}"></ha-icon><div class="val"><b>${f2(v[k])}</b><small>kWh</small></div><div class="name">${name}${change(k)}</div></div>`;
       const html = SECTIONS.map(([label, tiles]) => {
-        const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : label === 'By device' ? '<small>share of house + EV + battery charging</small>' : '';
-        const inner = label === 'By tariff' ? table : label === 'By device' ? tiles.map(device).join('') : `<div class="grid${tiles.length === 4 ? ' four' : ''}">${tiles.map(tile).join('')}</div>`;
+        const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : label === 'By device' ? '<small>share of house use</small>' : v.x >= 0.05 ? `<small data-k="x">${f1(v.x)} kWh sold to the grid</small>` : '';
+        const inner = label === 'By tariff' ? table : label === 'By device' ? tiles.map(device).join('') : `<div class="grid">${tiles.map(tile).join('')}</div>`;
         return `<section><div class="lbl">${label}${note}</div><div class="panel">${inner}</div></section>`;
       }).join('');
       if (body.innerHTML !== html) body.innerHTML = html;
