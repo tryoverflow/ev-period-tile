@@ -935,7 +935,9 @@
     set hass(hass) {
       this._hass = hass;
       if (!this.shadowRoot) this._build();
-      const sig = this._config.rooms.flatMap(r => r.sensors.map(x => hass.states[x.entity]?.state)).join('|');
+      const val = id => id && hass.states[id]?.state;
+      const sig = this._config.rooms.flatMap(r => { const a = hass.states[r.climate]?.attributes || {};
+        return [...r.sensors.flatMap(x => [val(x.entity), val(x.contact)]), val(r.humidity), val(r.motion), a.temperature, a.hvac_action]; }).join('|');
       if (sig !== this._sig) { this._sig = sig; this._render(); }
     }
     _build() {
@@ -943,23 +945,28 @@
       root.innerHTML = `<style>
         :host{display:block}
         .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-        .room{--c:158,158,158;border-radius:14px;padding:10px 10px 8px;background:rgba(var(--c),.13);border:1px solid rgba(var(--c),.35);
-          cursor:pointer;min-width:0;display:flex;flex-direction:column;gap:2px;box-sizing:border-box}
-        .top{display:flex;align-items:center;gap:6px;min-width:0}
-        .top ha-icon{--mdc-icon-size:20px;color:rgb(var(--c));flex:none}
-        .avg{font-size:22px;font-weight:600;line-height:26px;color:var(--primary-text-color);white-space:nowrap}
-        .avg small{font-size:12px;font-weight:500;opacity:.7;margin-left:1px}
-        .name{font-size:13px;font-weight:500;color:var(--primary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .sens{margin-top:3px;display:flex;flex-direction:column;gap:1px}
-        .s{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:11.5px;line-height:16px;color:var(--secondary-text-color);
-          border-radius:6px;padding:0 3px;margin:0 -3px}
-        .s:hover{background:rgba(var(--c),.15)}
-        .s span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-        .s b{font-weight:500;color:var(--primary-text-color);white-space:nowrap;font-variant-numeric:tabular-nums;flex:none}
-        .avg{font-variant-numeric:tabular-nums}
+        .room{--c:158,158,158;border-radius:16px;padding:11px 12px 10px;background:rgba(var(--c),.13);
+          cursor:pointer;min-width:0;display:flex;flex-direction:column;box-sizing:border-box;color:var(--primary-text-color)}
+        .top{display:flex;align-items:center;gap:8px;min-width:0}
+        .ico{flex:none;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(var(--c),.2);color:rgb(var(--c));--mdc-icon-size:19px}
+        .avg{font-size:24px;font-weight:700;line-height:28px;white-space:nowrap;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+        .avg small{font-size:13px;font-weight:500;opacity:.65;margin-left:1px;letter-spacing:0}
+        .name{font-size:14px;font-weight:600;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .sens{margin-top:5px;flex:1}
+        .s{display:flex;align-items:center;gap:5px;font-size:12.5px;line-height:20px;color:var(--secondary-text-color);border-radius:6px;padding:0 3px;margin:0 -3px}
+        .s:hover,.f span:hover{background:rgba(var(--c),.18)}
+        .s ha-icon{flex:none;--mdc-icon-size:14px;display:flex;opacity:.75}
+        .s span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+        .s b{flex:none;font-weight:600;color:var(--primary-text-color);white-space:nowrap;font-variant-numeric:tabular-nums}
         .s.off b{color:var(--disabled-text-color)}
-        @media (max-width:600px){.grid{gap:6px}.room{padding:8px 6px 7px;border-radius:12px}.avg{font-size:19px;line-height:23px}
-          .top ha-icon{--mdc-icon-size:18px}.name{font-size:12px}.s{font-size:10px;line-height:15px;letter-spacing:-.15px;gap:3px}}
+        .s.open,.s.open ha-icon{color:#d9480f;opacity:1;font-weight:600}
+        .f{display:flex;flex-wrap:wrap;gap:1px 9px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(var(--c),.3);font-size:12px;line-height:18px;color:var(--secondary-text-color)}
+        .f span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;border-radius:6px}
+        .f ha-icon{--mdc-icon-size:14px;display:flex}
+        .f .hot{color:#d9480f;font-weight:600}.f .wet ha-icon{color:#4a90d9}
+        @media (max-width:600px){.grid{gap:6px}.room{padding:9px 8px 8px;border-radius:14px}.top{gap:5px}.avg{font-size:19px;line-height:24px}.avg small{font-size:11px}
+          .ico{width:25px;height:25px;--mdc-icon-size:15px}.name{font-size:12.5px}.s{font-size:11.5px;line-height:18px;gap:3px;letter-spacing:-.2px}.s ha-icon{display:none}.f{font-size:11px;gap:1px 7px;letter-spacing:-.15px}.f ha-icon{--mdc-icon-size:12px}}
+        @media (max-width:390px){.room{padding:8px 7px 7px}.name{font-size:12px}.s{font-size:10.5px;letter-spacing:-.35px;gap:2px}.f{font-size:10.5px;letter-spacing:-.25px}}
       </style><div class="grid"></div>`;
       root.querySelector('.grid').addEventListener('click', e => {
         const el = e.target.closest('[data-e]'); if (!el) return;
@@ -975,17 +982,28 @@
       const hass = this._hass, c = this._config, root = this.shadowRoot; if (!root || !hass) return;
       root.querySelector('.grid').innerHTML = c.rooms.map(r => {
         const rows = r.sensors.map(x => {
-          const st = hass.states[x.entity], v = parseFloat(st?.state);
-          return { e: x.entity, name: x.name || st?.attributes.friendly_name || x.entity, v: Number.isFinite(v) ? v : null };
+          const st = hass.states[x.entity], v = parseFloat(st?.state), open = hass.states[x.contact]?.state === 'on';
+          // Sensors that report whole degrees are shown without a decimal.
+          return { e: x.entity, name: x.name || st?.attributes.friendly_name || x.entity, contact: x.contact, open, v: Number.isFinite(v) ? v : null,
+            text: Number.isFinite(v) ? (/\./.test(st.state) ? v.toFixed(1) : String(v)) + '°' : '–', icon: (open && x.icon_open) || x.icon };
         });
         const ok = rows.filter(x => x.v !== null);
         const avg = ok.length ? ok.reduce((a, x) => a + x.v, 0) / ok.length : null;
         const list = `<div class="sens">${rows.map(x =>
-          `<div class="s${x.v === null ? ' off' : ''}" data-e="${esc(x.e)}"><span>${esc(x.name)}</span><b>${x.v === null ? '–' : x.v.toFixed(1) + '°'}</b></div>`).join('')}</div>`;
+          `<div class="s${x.v === null ? ' off' : ''}${x.open ? ' open' : ''}" data-e="${esc(x.e)}">${x.icon ? `<ha-icon icon="${esc(x.icon)}"></ha-icon>` : ''}<span>${esc(x.name)}</span><b>${x.text}</b></div>`).join('')}</div>`;
+        // Footer: open doors and windows, heating target, humidity and motion, for the rooms that have them.
+        const a = hass.states[r.climate]?.attributes, hum = parseFloat(hass.states[r.humidity]?.state), foot = [];
+        for (const x of rows) if (x.open) foot.push(`<span class="hot" data-e="${esc(x.contact)}">${x.icon ? `<ha-icon icon="${esc(x.icon)}"></ha-icon>` : ''}${esc(x.name)} open</span>`);
+        if (typeof a?.temperature === 'number') {
+          const hot = a.hvac_action === 'heating';
+          foot.push(`<span class="${hot ? 'hot' : ''}" data-e="${esc(r.climate)}"><ha-icon icon="${hot ? 'mdi:fire' : 'mdi:target'}"></ha-icon>${hot ? 'Heating to' : 'Set to'} ${a.temperature}°</span>`);
+        }
+        if (Number.isFinite(hum)) foot.push(`<span class="wet" data-e="${esc(r.humidity)}"><ha-icon icon="mdi:water-percent"></ha-icon>${Math.round(hum)}%</span>`);
+        if (hass.states[r.motion]?.state === 'on') foot.push(`<span data-e="${esc(r.motion)}"><ha-icon icon="mdi:motion-sensor"></ha-icon>Motion</span>`);
         return `<div class="room" style="--c:${this._color(avg)}" data-e="${esc(r.sensors[0].entity)}">
-          <div class="top"><ha-icon icon="${esc(r.icon || 'mdi:thermometer')}"></ha-icon>
+          <div class="top"><span class="ico"><ha-icon icon="${esc(r.icon || 'mdi:thermometer')}"></ha-icon></span>
           <span class="avg">${avg === null ? '–' : avg.toFixed(c.decimals)}<small>°C</small></span></div>
-          <div class="name">${esc(r.name)}</div>${list}</div>`;
+          <div class="name">${esc(r.name)}</div>${list}${foot.length ? `<div class="f">${foot.join('')}</div>` : ''}</div>`;
       }).join('');
     }
   }

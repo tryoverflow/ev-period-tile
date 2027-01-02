@@ -54,14 +54,24 @@ electricity-vs-heat bar chart; today is live), and health tiles (`health: false`
 
 `type: custom:room-temp-card`: one tile per room, 3 per row. Each tile shows the average of the room's sensors, coloured
 blue below `cold` (default 18), green up to `warm` (default 21) and orange above it, and lists every sensor with its reading.
-Offline sensors are left out of the average. Tap a sensor to open its history.
+Offline sensors are left out of the average. Tap a sensor to open its history. The bottom line shows open
+doors and windows, the heating target, humidity and motion, for rooms that set them.
 
 ```yaml
 type: custom:room-temp-card
 rooms:
   - name: Kitchen
     icon: mdi:countertop
+    climate: climate.kitchen          # optional: heating target, "Heating to" while it heats
+    humidity: sensor.kitchen_humidity # optional
+    motion: binary_sensor.kitchen     # optional: shown while on
     sensors:
       - entity: sensor.kitchen_temperature
         name: Thermostat
+        icon: mdi:thermostat          # optional, hidden on phones
+      - entity: sensor.kitchen_window_temperature
+        name: Window
+        icon: mdi:window-closed-variant
+        icon_open: mdi:window-open-variant
+        contact: binary_sensor.kitchen_window # optional: on = open
 ```
