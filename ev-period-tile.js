@@ -402,12 +402,11 @@
         ha-card{letter-spacing:0}
         .head,.body,.chart{transition:opacity .15s}.loading{opacity:.35}
         .head{min-height:118px;text-align:center;color:var(--secondary-text-color);font-size:13px}
-        .hero{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}
-        @media (min-width:801px){.hero{grid-template-columns:repeat(4,minmax(0,1fr))}}
-        .hero>div{border-radius:18px;padding:12px 14px;min-width:0;background:var(--secondary-background-color);background:color-mix(in srgb,var(--secondary-background-color) 45%,transparent)}
+        .hero{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;text-align:left}
+        .hero>div{border-radius:14px;padding:9px 12px;min-width:0;background:var(--secondary-background-color);background:color-mix(in srgb,var(--secondary-background-color) 45%,transparent)}
         .hero .cap{font-size:12px;font-weight:600;color:var(--secondary-text-color)}
-        .hero .big{font-size:30px;font-weight:700;line-height:1.15;color:var(--primary-text-color);letter-spacing:-.5px;white-space:nowrap}
-        .hero .big small{font-size:14px;font-weight:600;margin-left:4px;letter-spacing:0;color:var(--secondary-text-color)}
+        .hero .big{font-size:22px;font-weight:700;line-height:1.15;color:var(--primary-text-color);letter-spacing:-.5px;white-space:nowrap}
+        .hero .big small{font-size:12px;font-weight:600;margin-left:4px;letter-spacing:0;color:var(--secondary-text-color)}
         .hero .sub{font-size:12px;color:var(--secondary-text-color);margin-top:2px}
         .mix{display:flex;gap:3px;height:14px;margin:14px 2px 7px}
         .mix span{border-radius:5px;min-width:3px}
@@ -460,12 +459,12 @@
         .chart{display:flex;flex-direction:column-reverse;margin:14px 4px 0}
         .chart .legend{justify-content:flex-end;margin:0 0 2px}
         .chart .plot{gap:0}
-        @media (max-width:600px){.hero .big{font-size:27px}td{padding:9px 1px}th{padding:2px 1px 7px}td b{font-size:16px}.panel{padding:11px 10px}
+        @media (max-width:600px){.hero{gap:6px}.hero>div{padding:8px 4px;text-align:center}.hero .big{font-size:17px;letter-spacing:-.4px}.hero .big small{font-size:10px;margin-left:2px}.hero .cap,.hero .sub{font-size:11px;white-space:nowrap}.hero .w{display:none}td{padding:9px 1px}th{padding:2px 1px 7px}td b{font-size:16px}.panel{padding:11px 10px}
           .grid{gap:4px 3px}.tile{padding:4px 1px;column-gap:4px;grid-template-columns:22px 1fr}.tile ha-icon{--mdc-icon-size:19px;width:22px;height:22px}
           .tile .val b{font-size:16px}.tile .name{font-size:11.5px}.tile .name .chg{font-size:10.5px;margin-left:5px}}
         @media (max-width:390px){.tile{grid-template-columns:18px 1fr}.tile ha-icon{--mdc-icon-size:17px;width:18px}.tile .val b{font-size:15px}.tile .val small{font-size:10px;margin-left:2px}
           td b{font-size:13.5px;letter-spacing:-.2px}th{font-size:11px}
-          .tile .name{font-size:10.5px}.tile .name .chg{font-size:10px;margin-left:4px}.hero>div{padding:11px 12px}.hero .sub{font-size:11px;letter-spacing:-.1px}}
+          .tile .name{font-size:10.5px}.tile .name .chg{font-size:10px;margin-left:4px}.hero{gap:5px}.hero>div{padding:8px 2px}.hero .big{font-size:15.5px}.hero .big small{font-size:9px;margin-left:1px}.hero .sub{font-size:10.5px;letter-spacing:-.1px}}
         ${CHART_CSS}
       </style><ha-card><div class="picker"><div class="seg">${RANGES.map(([k, n]) => `<button data-r="${k}">${n}</button>`).join('')}</div>
         <div class="step"><button class="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button><div class="date"><b></b><span></span></div>
@@ -539,10 +538,10 @@
         const gp = Math.round(gh / v.h * 100), bp = Math.round(bo / v.h * 100), sp = Math.max(100 - gp - bp, 0);
         const earned = v.x * (num(hass, EXPORT_RATE) || 0);
         const mix = [['Solar', sp, '#e0a500'], ['Battery', bp, '#38b0a2'], ['Grid', gp, '#d05a52']];
-        const vs = k => { const ch = change(k); return ch ? `<span title="vs ${VS[range][win.live ? 0 : 1]}">${ch} vs ${win.live ? (range === 'day' ? 'yesterday' : `last ${range}`) : `${range} before`}</span>` : '&nbsp;'; };
+        const vs = k => { const ch = change(k); return ch ? `<span title="vs ${VS[range][win.live ? 0 : 1]}">${ch}<span class="w"> vs ${win.live ? (range === 'day' ? 'yesterday' : `last ${range}`) : `${range} before`}</span></span>` : '&nbsp;'; };
         const big = (k, name) => `<div><div class="cap">${name}</div><div class="big">${f1(v[k])}<small>kWh</small></div><div class="sub">${vs(k)}</div></div>`;
-        h = `<div class="hero">${big('n', 'House')}${big('e', 'EV')}${big('i', 'Battery charging')}`
-          + `<div><div class="cap">Grid cost</div><div class="big">${eur(v.cost)}</div><div class="sub">for <b>${f1(v.b)} kWh</b> bought</div>${earned >= 0.005 ? `<div class="sub">${eur(v.cost - earned)} after sales</div>` : ''}</div></div>`
+        h = `<div class="hero">${big('n', 'House')}${big('e', 'EV')}${big('i', 'Battery')}`
+          + `<div><div class="cap">Grid cost</div><div class="big">${eur(v.cost)}</div><div class="sub"><span class="w">for </span><b>${f1(v.b)} kWh</b><span class="w"> bought</span></div>${earned >= 0.005 ? `<div class="sub w">${eur(v.cost - earned)} after sales</div>` : ''}</div></div>`
           + `<div class="from">House and EV powered by</div><div class="mix">${mix.filter(m => m[1] > 0).map(m => `<span style="flex:${m[1]};background:${m[2]}"></span>`).join('')}</div>`
           + `<div class="key">${mix.map(m => `<span><i style="background:${m[2]}"></i>${m[0]} <b>${m[1]}%</b></span>`).join('')}</div>`;
       } else h = 'No usage recorded yet';
