@@ -147,7 +147,7 @@
   setInterval(tick, 250);
 
   // ---------------------------------------------------------------------------------------------------------------
-  // usage-period-card: the Usage tab. Period tabs (Today … Year), headline, and Came from / By device / By tariff sections,
+  // usage-period-card: the Usage tab. Period tabs (Today … Year), headline, and Came from / Went to / By device tiles,
   // each compared with the matching previous period. Totals come from long-term statistics; for periods that run up
   // to now, the live sensor states are added on top, so Today updates the moment a sensor changes.
   // ---------------------------------------------------------------------------------------------------------------
@@ -170,9 +170,14 @@
     ['Came from', [
       ['s', 'Solar', 'mdi:white-balance-sunny', '#e0a500'], ['o', 'Battery', 'mdi:battery-minus-variant', '#38b0a2'],
       ['b', 'Grid', 'mdi:transmission-tower-import', '#d05a52']]],
+    ['Went to', [
+      ['n', 'House', 'mdi:home-lightning-bolt', '#4a90d9'], ['e', 'EV', 'mdi:ev-station', '#0CA678'],
+      ['i', 'Battery', 'mdi:battery-plus-variant', '#38b0a2'],
+      ['x', 'Sold', 'mdi:transmission-tower-export', '#5bbd6a']]],
     ['By device', [
       ['p', 'Heat pump', 'mdi:heat-pump', '#E8590C'], ['t', 'Heating', 'mdi:radiator', '#fa5252'],
-      ['w', 'Hot water', 'mdi:water-boiler', '#4dabf7'],
+      ['w', 'Hot water', 'mdi:water-boiler', '#4dabf7'], ['e', 'EV', 'mdi:ev-station', '#0CA678'],
+      ['i', 'Battery charging', 'mdi:battery-charging', '#38b0a2'],
       ['m', 'Washer', 'mdi:washing-machine', '#2cafc6'], ['d', 'Dryer', 'mdi:tumble-dryer', '#8a73cf']]],
     ['By tariff', []],
   ];
@@ -416,6 +421,7 @@
         .lbl{font-size:15px;font-weight:700;color:var(--primary-text-color);padding:14px 4px 8px}
         .lbl small{font-size:12px;font-weight:400;margin-left:8px;color:var(--secondary-text-color)}
         .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 9px}
+        .grid.four{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}
         .tile{display:grid;grid-template-columns:26px 1fr;grid-template-areas:'icon value' '. name';align-items:center;column-gap:7px;padding:4px 8px;border-radius:10px;cursor:pointer;min-width:0}
         .tile:hover{background:var(--secondary-background-color)}
         .tile ha-icon{grid-area:icon;color:var(--c);--mdc-icon-size:21px;width:26px;height:26px;display:flex;align-items:center;justify-content:center}
@@ -450,7 +456,6 @@
         td:first-child small{display:block;font-weight:400;margin:1px 0 0 17px}
         .panel{border-radius:18px;padding:12px;flex:1;background:var(--secondary-background-color);background:color-mix(in srgb,var(--secondary-background-color) 45%,transparent)}
         section{display:flex;flex-direction:column;min-width:0}
-        section:first-child{grid-column:1/-1}
         .chart{display:flex;flex-direction:column-reverse;margin:14px 4px 0}
         .chart .legend{justify-content:flex-end;margin:0 0 2px}
         .chart .plot{gap:0}
@@ -547,13 +552,13 @@
         `<tr style="--c:${color}"><td><i></i>${name}<small>${hours[b]}</small></td>${BAND_COLS.map(([c]) =>
           `<td data-k="${b}${c}">${c === 'Cost' ? `<b>${eur(v[b + c])}</b>` : `<b>${v[b + c] >= 99.95 ? v[b + c].toFixed(0) : f1(v[b + c])}</b>`}</td>`).join('')}</tr>`).join('')}</table>`;
       const ico = icon => `<span class="ico"><ha-icon icon="${icon}"></ha-icon></span>`;
-      // Devices: the bar is the share of the house's use (without EV and battery, which have their own tiles); heating and hot water are parts of the heat pump.
+      // Devices and battery charging: the bar is the share of house use plus charging; heating and hot water are parts of the heat pump.
       const device = ([k, name, icon, color]) => `<div class="dev${k === 't' || k === 'w' ? ' part' : ''}" data-k="${k}" style="--c:${color}">${ico(icon)}<div class="n">${name}${change(k)}</div>`
-        + `<div class="v"><b>${f1(v[k])}</b> kWh</div><div class="bar"><span style="width:${v.n > 0 ? Math.min(v[k] / v.n * 100, 100).toFixed(1) : 0}%"></span></div></div>`;
+        + `<div class="v"><b>${f1(v[k])}</b> kWh</div><div class="bar"><span style="width:${v.h + v.i > 0 ? Math.min(v[k] / (v.h + v.i) * 100, 100).toFixed(1) : 0}%"></span></div></div>`;
       const tile = ([k, name, icon, color]) => `<div class="tile" data-k="${k}" style="--c:${color}"><ha-icon icon="${icon}"></ha-icon><div class="val"><b>${f2(v[k])}</b><small>kWh</small></div><div class="name">${name}${change(k)}</div></div>`;
       const html = SECTIONS.map(([label, tiles]) => {
-        const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : label === 'By device' ? '<small>share of house use</small>' : v.x >= 0.05 ? `<small data-k="x">${f1(v.x)} kWh sold to the grid</small>` : '';
-        const inner = label === 'By tariff' ? table : label === 'By device' ? tiles.map(device).join('') : `<div class="grid">${tiles.map(tile).join('')}</div>`;
+        const note = label === 'By tariff' && v.peakFree !== null ? `<small>${Math.round(v.peakFree)}% of peak use without the grid</small>` : label === 'By device' ? '<small>share of house + EV + battery charging</small>' : '';
+        const inner = label === 'By tariff' ? table : label === 'By device' ? tiles.map(device).join('') : `<div class="grid${tiles.length === 4 ? ' four' : ''}">${tiles.map(tile).join('')}</div>`;
         return `<section><div class="lbl">${label}${note}</div><div class="panel">${inner}</div></section>`;
       }).join('');
       if (body.innerHTML !== html) body.innerHTML = html;
