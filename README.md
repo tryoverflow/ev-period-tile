@@ -75,3 +75,17 @@ rooms:
         icon_open: mdi:window-open-variant
         contact: binary_sensor.kitchen_window # optional: on = open
 ```
+
+## room-thermostat-card
+
+`type: custom:room-thermostat-card`: a slim thermostat with the temperature now, − / + buttons, a slider and the preset modes.
+Taps and drags are sent once, after the last tap or on release. The mark on the slider is the temperature now.
+
+```yaml
+type: custom:room-thermostat-card
+entity: climate.kitchen
+name: Kitchen          # optional
+icon: mdi:countertop   # optional
+min: 10                # optional: slider range
+max: 28
+```

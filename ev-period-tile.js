@@ -1008,6 +1008,114 @@
     }
   }
   if (!customElements.get('room-temp-card')) customElements.define('room-temp-card', RoomTempCard);
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // room-thermostat-card: a slim thermostat: temperature now, -/+ buttons, a slider and the preset modes.
+  //   type: custom:room-thermostat-card   entity: climate.x   name, icon, min, max (slider range)
+  const PRESETS = { home: ['Home', 'mdi:home'], boost: ['Boost', 'mdi:rocket-launch'], away: ['Away', 'mdi:home-export-outline'], standby: ['Standby', 'mdi:snowflake-thermometer'] };
+  class RoomThermostatCard extends HTMLElement {
+    setConfig(config) {
+      if (!String(config.entity || '').startsWith('climate.')) throw new Error('entity must be a climate entity');
+      this._config = { min: 10, max: 28, icon: 'mdi:thermostat', ...config };
+      if (this.shadowRoot) { this.shadowRoot.innerHTML = ''; this._fill(); this._update(); }
+    }
+    getCardSize() { return 3; }
+    getGridOptions() { return { columns: 12, min_columns: 6 }; }
+    disconnectedCallback() { if (this._timer) { clearTimeout(this._timer); this._send(); } clearTimeout(this._expire); }
+    set hass(hass) {
+      const old = this._hass; this._hass = hass;
+      if (!this.shadowRoot) { this.attachShadow({ mode: 'open' }); this._fill(); }
+      if (!old || old.states[this._config.entity] !== hass.states[this._config.entity]) this._update();
+    }
+    _fill() {
+      const root = this.shadowRoot, c = this._config;
+      root.innerHTML = `<style>
+        :host{display:block}
+        ha-card{padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;--c:#4a90d9;color:var(--primary-text-color)}
+        ha-card.hot{--c:#e8590c}ha-card.off{opacity:.55;pointer-events:none}
+        button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+        button:focus-visible,input:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+        .head{display:flex;align-items:center;gap:11px;text-align:left;width:100%}
+        .ico{flex:none;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);--mdc-icon-size:21px}
+        .t{flex:1;min-width:0}.t b{display:block;font-size:15px;font-weight:600;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .st{font-size:12.5px;line-height:17px;color:var(--secondary-text-color)}.hot .st{color:var(--c);font-weight:600}
+        .now{text-align:right;font-size:12px;line-height:15px;color:var(--secondary-text-color)}
+        .now b{display:block;font-size:20px;font-weight:700;line-height:23px;color:var(--primary-text-color);font-variant-numeric:tabular-nums}
+        .set{display:flex;align-items:center;justify-content:space-between;gap:12px}
+        .set button{width:48px;height:48px;border-radius:16px;display:flex;align-items:center;justify-content:center;--mdc-icon-size:24px;background:color-mix(in srgb,var(--primary-text-color) 7%,transparent);transition:background .15s,transform .1s}
+        .set button:hover{background:color-mix(in srgb,var(--c) 18%,transparent)}.set button:active{transform:scale(.94)}
+        .goal{text-align:center;font-size:38px;font-weight:700;line-height:42px;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+        .goal small{font-size:18px;font-weight:600;letter-spacing:0;opacity:.6;vertical-align:10px;margin-left:1px}
+        .slide{position:relative;height:28px}
+        .slide .track{position:absolute;left:0;right:0;top:8px;height:12px;border-radius:6px;background:linear-gradient(90deg,#4a90d9,#38b0a2 38%,#e0a500 68%,#e8590c)}
+        .slide .here{position:absolute;top:5px;width:3px;height:18px;margin-left:-1.5px;border-radius:2px;background:var(--primary-text-color);box-shadow:0 0 0 2px var(--ha-card-background,var(--card-background-color));pointer-events:none}
+        input{position:absolute;inset:0;width:100%;height:28px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y;border-radius:14px}
+        input::-webkit-slider-runnable-track{height:28px;background:none}
+        input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid var(--c);box-sizing:border-box;box-shadow:0 1px 5px rgba(0,0,0,.3)}
+        input::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid var(--c);box-sizing:border-box;box-shadow:0 1px 5px rgba(0,0,0,.3)}
+        .modes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+        .modes button{display:flex;align-items:center;justify-content:center;gap:5px;height:38px;border-radius:12px;font-size:12.5px;font-weight:500;--mdc-icon-size:17px;color:var(--secondary-text-color);background:color-mix(in srgb,var(--primary-text-color) 5%,transparent);transition:background .15s}
+        .modes button.on{color:#fff;font-weight:600;background:var(--c)}
+        ha-icon{display:flex}
+        @media (max-width:420px){ha-card{padding:13px 13px 14px}.modes button{flex-direction:column;gap:1px;height:46px;font-size:11.5px}}
+      </style><ha-card><button class="head"><span class="ico"><ha-icon icon="${esc(c.icon)}"></ha-icon></span><span class="t"><b></b><span class="st"></span></span><span class="now"><b></b>now</span></button>
+        <div class="set"><button data-d="-1" aria-label="Lower"><ha-icon icon="mdi:minus"></ha-icon></button><div class="goal"></div><button data-d="1" aria-label="Higher"><ha-icon icon="mdi:plus"></ha-icon></button></div>
+        <div class="slide"><div class="track"></div><div class="here"></div><input type="range" aria-label="Target temperature"></div><div class="modes"></div></ha-card>`;
+      const $ = q => root.querySelector(q), input = $('input');
+      $('.head').addEventListener('click', () => this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: c.entity } })));
+      $('.set').addEventListener('click', e => { const b = e.target.closest('button'); if (b) this._want(this._goal() + b.dataset.d * this._step()); });
+      // Dragging only shows the value; it is sent on release.
+      input.addEventListener('input', () => { this._drag = +input.value; this._update(); });
+      input.addEventListener('change', () => { const v = +input.value; this._drag = null; this._want(v); });
+      $('.modes').addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
+        this._call('set_preset_mode', { preset_mode: b.dataset.p });
+      });
+    }
+    _attr() { return this._hass?.states[this._config.entity]?.attributes || {}; }
+    _step() { return this._attr().target_temp_step || 0.5; }
+    _goal() { return this._drag ?? this._pending ?? this._attr().temperature ?? null; }
+    // Show the new target at once and send it after the last tap.
+    _want(t) {
+      const a = this._attr(), st = this._step();
+      if (!Number.isFinite(t)) return;
+      this._pending = Math.min(Math.max(Math.round(t / st) * st, a.min_temp ?? 5), a.max_temp ?? 35);
+      clearTimeout(this._timer); clearTimeout(this._expire);
+      this._timer = setTimeout(() => this._send(), 700);
+      this._update();
+    }
+    _send() {
+      this._timer = null;
+      const t = this._pending; if (t === null || t === undefined) return;
+      this._call('set_temperature', { temperature: t });
+      // If the thermostat does not take it over, go back to what it reports.
+      this._expire = setTimeout(() => { this._pending = null; this._update(); }, 15000);
+    }
+    _call(service, data) {
+      Promise.resolve(this._hass.callService('climate', service, { entity_id: this._config.entity, ...data }))
+        .catch(e => { console.warn('room-thermostat-card', e); this._pending = null; this._update(); });
+    }
+    _update() {
+      const root = this.shadowRoot, c = this._config, st = this._hass?.states[c.entity]; if (!root || !root.firstChild) return;
+      const a = st?.attributes || {}, $ = q => root.querySelector(q), gone = !st || ['unavailable', 'unknown'].includes(st.state);
+      if (!this._timer && this._pending === a.temperature) { this._pending = null; clearTimeout(this._expire); }
+      const goal = this._goal(), now = a.current_temperature, hot = a.hvac_action === 'heating';
+      const num = x => typeof x === 'number' ? x.toFixed(1) : '–', at = x => Math.min(Math.max((x - c.min) / (c.max - c.min), 0), 1);
+      const card = $('ha-card'); card.classList.toggle('hot', hot); card.classList.toggle('off', gone);
+      $('.t b').textContent = c.name || a.friendly_name || c.entity;
+      $('.st').textContent = gone ? 'Offline' : hot ? 'Heating' : a.hvac_action === 'off' ? 'Off' : 'Idle';
+      $('.now b').textContent = `${num(now)}°`;
+      $('.goal').innerHTML = `${num(goal)}<small>°C</small>`;
+      const input = $('input'); input.min = c.min; input.max = c.max; input.step = this._step();
+      if (this._drag === null || this._drag === undefined) input.value = goal ?? c.min;
+      const here = $('.here'); here.style.display = typeof now === 'number' ? '' : 'none';
+      here.style.left = `calc(14px + (100% - 28px) * ${at(now ?? 0).toFixed(4)})`; here.title = `Now ${num(now)}°`;
+      const modes = (a.preset_modes || []).filter(p => p !== 'none').map(p => { const [n, i] = PRESETS[p] || [p, 'mdi:tune-variant'];
+        return `<button data-p="${esc(p)}" class="${p === a.preset_mode ? 'on' : ''}" aria-pressed="${p === a.preset_mode}"><ha-icon icon="${i}"></ha-icon>${esc(n)}</button>`; }).join('');
+      if (this._modes !== modes || !$('.modes').firstChild) { this._modes = modes; $('.modes').innerHTML = modes; }
+    }
+  }
+  if (!customElements.get('room-thermostat-card')) customElements.define('room-thermostat-card', RoomThermostatCard);
   window.customCards = window.customCards || [];
   window.customCards.push({ type: 'room-temp-card', name: 'Room temperature card', description: 'Rooms coloured by average temperature, with every sensor listed.' });
 
