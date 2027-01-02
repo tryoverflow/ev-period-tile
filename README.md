@@ -89,3 +89,26 @@ icon: mdi:countertop   # optional
 min: 10                # optional: slider range
 max: 28
 ```
+
+## room-control-card
+
+`type: custom:room-control-card`: one control in the same look as the thermostat card. What it shows depends on the entity:
+a light gets a switch and a brightness slider, a cover up/stop/down, a select one button per option, anything else its status.
+
+```yaml
+type: custom:room-control-card
+entity: select.ventilation_mode
+name: Ventilation                  # optional, as are all below
+icon: mdi:fan
+color: "#5c6bc0"
+path: /lovelace/ventilation        # open this page on tap instead of the details
+info:                              # status line
+  - entity: sensor.ventilation_humidity
+    suffix: "% humidity"
+action:                            # extra button
+  entity: button.ventilation_boost
+  name: 15 min
+progress: sensor.washer_progress   # status only: bar while running
+finish: sensor.washer_finish       # status only: "Off" means not running
+half: true                         # tighter on phones, for two per row
+```
